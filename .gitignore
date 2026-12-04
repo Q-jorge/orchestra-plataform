@@ -1,0 +1,6 @@
+.vercel
+.DS_Store
+.carr-teste.json
+# dados pessoais dos membros ficam fora do repositório
+*.xlsx
+~$*

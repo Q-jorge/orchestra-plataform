@@ -1,0 +1,11 @@
+src/
+assets/
+.claude/
+deck/
+*.pptx
+*.docx
+*.pdf
+*.xlsx
+supabase/
+montar.sh
+*.py
