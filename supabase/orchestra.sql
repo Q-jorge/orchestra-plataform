@@ -450,7 +450,7 @@ begin
   insert into _orq_pess
   select u.id, u.dados->>'nome', mb.id, coalesce(mb.dados->>'nivel','indicado'), mb.dados->>'empresa',
          (select case when length(f) <= 11 then '55'||f else f end from (
-            select regexp_replace(coalesce(c->>'fone',''),'\D','','g') f from jsonb_array_elements(coalesce(mb.dados->'contatos','[]')) c
+            select regexp_replace(split_part(regexp_replace(coalesce(c->>'fone',''),'[;,|]| e ','/','g'),'/',1),'\D','','g') f from jsonb_array_elements(coalesce(mb.dados->'contatos','[]')) c
              where lower(trim(c->>'nome')) = lower(trim(u.dados->>'nome')) limit 1) z where length(f) >= 10)
     from public.orq_itens u
     join public.orq_itens mb on mb.colecao='membros' and mb.id = u.dados->>'membro' and not mb.apagado
