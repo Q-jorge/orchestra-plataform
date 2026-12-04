@@ -78,7 +78,7 @@ function montarEnc(p, d, i, velho){
   let cidade = alt ? (p.cidadeAlt||p.cidade) : (p.cidades||[]).length>1 ? p.cidades[posCid%p.cidades.length] : p.cidade;
   let local = alt ? (p.localAlt||p.local) : p.local;
   if(velho && velho.cidade===cidade && velho.local && velho.local!=='A definir' && (!local || local==='A definir')) local=velho.local;   // mantém o local já combinado
-  const e = Object.assign(velho||{id:uid('e'), rsvp:{}}, {tipo:p.tipo, padrao:p.id, data:d, horario:p.horario||'', local:local||'A definir', cidade:cidade||'—', modo:alt?(p.modoAlt||'presencial'):p.modo});
+  const e = Object.assign(velho||{id:uid('e'), rsvp:{}, rsvpP:{}}, {tipo:p.tipo, padrao:p.id, data:d, horario:p.horario||'', local:local||'A definir', cidade:cidade||'—', modo:alt?(p.modoAlt||'presencial'):p.modo});
   if(p.tipo==='vi'){ e.titulo=p.nome+' — '+MESES[m-1];
     if(!velho){ const r=rodizioAssoc(); const k=S.encontros.filter(x=>x.tipo==='vi'&&x.data<d).length+i; Object.assign(e,{b4:r.length?r[k%r.length].id:null, c1:r.length?r[(k+3)%r.length].id:null, c1tema:'', presenca:[], avaliacoes:[], notas:{}}); } }
   if(p.tipo==='hh'){ e.titulo=p.nome+((p.cidades||[]).length>1?' '+siglaCid(cidade):''); if(!velho) Object.assign(e,{pautaLivre:p.pautaLivre||'Pauta livre.', confirmados:[]}); }
@@ -87,7 +87,7 @@ function montarEnc(p, d, i, velho){
     const pl=pautaLista(p); e.pautaItens=pl.map(x=>x.t); e.pautaMin=pl.map(x=>+x.m||0); if(!velho) e.notas={}; }
   return e;
 }
-const temRespostas = e => Object.keys(e.rsvp||{}).length || Object.values(e.notas||{}).some(Boolean) || (e.presenca||[]).length || (e.temas||[]).length;
+const temRespostas = e => Object.keys(e.rsvp||{}).length || Object.keys(e.rsvpP||{}).length || Object.values(e.notas||{}).some(Boolean) || (e.presenca||[]).length || (e.temas||[]).length;
 /* soCriar: só cria o que falta (não mexe nos encontros já marcados) */
 function aplicarPadrao(pid, soCriar){
   const p=padrao(pid); const datas=datasDoPadrao(p);
@@ -99,7 +99,7 @@ function aplicarPadrao(pid, soCriar){
   if(porMes) datas.forEach((d,i)=>{ if(par[i]) return; const v=fut.find(e=>!usados.has(e) && e.data.slice(0,7)===d.slice(0,7)); if(v){ usados.add(v); par[i]=v; } });
   datas.forEach((d,i)=>{
     let v=par[i]; if(!v && !soCriar){ v=fut.find(e=>!usados.has(e) && !(p.pular||[]).includes(e.data)); if(v) usados.add(v); }   // encontro de data pulada não muda de data: é cancelado
-    if(v){ if(soCriar) return; if(v.data!==d){ r.movidos++; if(Object.keys(v.rsvp||{}).length) r.comResp++; } const antes=fotoEnc(v); montarEnc(p,d,passados+i,v); r.avisos.push(...avisarTroca(v,antes)); return; }
+    if(v){ if(soCriar) return; if(v.data!==d){ r.movidos++; if(Object.keys(v.rsvpP||v.rsvp||{}).length) r.comResp++; } const antes=fotoEnc(v); montarEnc(p,d,passados+i,v); r.avisos.push(...avisarTroca(v,antes)); return; }
     S.encontros.push(montarEnc(p,d,passados+i)); r.criados++;
   });
   // data pulada (feriado etc.) cancela mesmo com respostas, e quem tinha confirmado recebe o aviso; fora disso, encontro com respostas fica

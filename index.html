@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
-<meta name="app-versao" content="2026-12-04T11:28:18">
+<meta name="app-versao" content="%%VERSAO%%">
 <title>Orchestra</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,650;1,9..144,500&family=Montserrat:wght@300;400;500;600;700&display=swap" rel="stylesheet">
@@ -3323,28 +3323,41 @@ function excecaoMensal(mid){ (S.mensal.excecao=S.mensal.excecao||{})[mid]=addDia
 
 /* =====================================================================
    B — CONFIRMAÇÃO DE PARTICIPAÇÃO E AUSÊNCIA nos encontros
-   e.rsvp = {membroId:{r:'vou'|'nao', motivo, em}} · e.confirmados = derivado (quem vai)
+   Por PESSOA desde 04/12/2026: e.rsvpP = {usuarioId:{r:'vou'|'nao', motivo, em}}.
+   e.rsvp (por empresa) e e.confirmados são derivados: a empresa "vai" se alguém dela vai.
+   O servidor só deixa cada pessoa mudar a própria resposta e refaz o derivado.
    ===================================================================== */
 const TEM_RSVP = e => ['pe','hh','vi','rg'].includes(e.tipo);
 const convidados = e => membrosAtivos().filter(m=> e.tipo==='pe' || (e.tipo==='rg'&&e.publico==='associados') ? m.nivel==='associado' : true);
+const pessoasConvidadas = e => { const ms=new Set(convidados(e).map(m=>m.id)); return S.usuarios.filter(u=>u.membro && ms.has(u.membro)); };
+const palavras = n => String(n||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').split(/\s+/).filter(Boolean);
+const mesmoNome = (a,b) => { const x=palavras(a), y=palavras(b); return x.length&&y.length&&x[0]===y[0]&&x[x.length-1]===y[y.length-1]; };
+/* resposta antiga, dada pela empresa: fica com o contato principal (o usuário com o nome do contato), senão com o 1º usuário */
+function principalDe(mid){ const m=S.membros.find(x=>x.id===mid)||{}, us=S.usuarios.filter(u=>u.membro===mid);
+  const c=(m.contatos||[])[0]; return (c&&us.find(u=>mesmoNome(u.nome,c.nome))) || us.find(u=>!u.admin) || us[0]; }
 function normalizaRsvp(){
   S.encontros.forEach(e=>{
+    if(TEM_RSVP(e) && e.rsvp && !e.rsvpP){ e.rsvpP={}; Object.entries(e.rsvp).forEach(([m,v])=>{ const u=principalDe(m); if(u) e.rsvpP[u.id]=v; }); }
     if(!TEM_RSVP(e) || e.rsvp) return;
     e.rsvp={}; (e.confirmados||[]).forEach(m=>e.rsvp[m]={r:'vou',em:addDias(e.data,-7)});
     if(e.id==='e_vi8'){ ['m1','m2','m3','m5','m7'].forEach(m=>e.rsvp[m]={r:'vou',em:'2026-09-22'}); e.rsvp.m4={r:'nao',motivo:'Workshop com cliente em Campinas no mesmo horário',em:'2026-09-23'}; e.rsvp.m9={r:'nao',motivo:'Férias',em:'2026-09-20'}; }
     if(e.id==='e_pe27'){ e.rsvp.m1={r:'vou',em:'2026-09-15'}; e.rsvp.m2={r:'vou',em:'2026-09-16'}; }
+    e.rsvpP={}; Object.entries(e.rsvp).forEach(([m,v])=>{ const u=principalDe(m); if(u) e.rsvpP[u.id]=v; });
     syncConf(e);
   });
 }
-function syncConf(e){ e.confirmados = Object.entries(e.rsvp||{}).filter(([,v])=>v.r==='vou').map(([k])=>k); }
-function statusRsvp(e){ const cv=convidados(e); const r=e.rsvp||{};
-  const vou=cv.filter(m=>r[m.id]?.r==='vou'), nao=cv.filter(m=>r[m.id]?.r==='nao'), sem=cv.filter(m=>!r[m.id]); return {cv,vou,nao,sem}; }
-const minhaResp = e => meuMembro() ? (e.rsvp||{})[meuMembro()] : null;
-const souConvidado = e => meuMembro() && convidados(e).some(m=>m.id===meuMembro());
+function syncConf(e){ const emp={};
+  Object.entries(e.rsvpP||{}).forEach(([uid,v])=>{ const u=S.usuarios.find(x=>x.id===uid); if(!u||!u.membro||!v) return; const a=emp[u.membro];
+    if(!a || (v.r==='vou'&&a.r!=='vou') || (v.r===a.r&&(v.em||'')>(a.em||''))) emp[u.membro]=v; });
+  e.rsvp=emp; e.confirmados=Object.entries(emp).filter(([,v])=>v.r==='vou').map(([k])=>k); }
+function statusRsvp(e){ const cv=pessoasConvidadas(e); const r=e.rsvpP||{};
+  const vou=cv.filter(u=>r[u.id]?.r==='vou'), nao=cv.filter(u=>r[u.id]?.r==='nao'), sem=cv.filter(u=>!r[u.id]); return {cv,vou,nao,sem}; }
+const minhaResp = e => (e.rsvpP||{})[S.me] || null;
+const souConvidado = e => pessoasConvidadas(e).some(u=>u.id===S.me);
 function setRsvp(eid, r, motivo){
-  const e=S.encontros.find(x=>x.id===eid), me=meuMembro(); e.rsvp=e.rsvp||{};
-  const atual=e.rsvp[me];
-  if(atual && atual.r===r && r==='vou') delete e.rsvp[me]; else e.rsvp[me]={r, motivo:motivo||'', em:HOJE_ISO};
+  const e=S.encontros.find(x=>x.id===eid), me=S.me; e.rsvpP=e.rsvpP||{};
+  const atual=e.rsvpP[me];
+  if(atual && atual.r===r && r==='vou') delete e.rsvpP[me]; else e.rsvpP[me]={r, motivo:motivo||'', em:HOJE_ISO};
   syncConf(e); save();
 }
 function vouRsvp(eid, reabrir){ setRsvp(eid,'vou'); toast(minhaResp(S.encontros.find(x=>x.id===eid))?'Presença confirmada. ✓':'Confirmação retirada.'); render(); if(reabrir) abrirEnc(eid,'conf'); }
@@ -3365,14 +3378,14 @@ function barraRsvp(e){ const s=statusRsvp(e); const t=s.cv.length||1;
     <div class="rsvpnum"><span class="v">✓ ${s.vou.length} vão</span><span class="n">✗ ${s.nao.length} não vão</span><span class="s">? ${s.sem.length} sem resposta</span></div>`; }
 function blocoRsvp(e){
   const s=statusRsvp(e); const adm=nivel()==='admin'; const fut=(e.dataFim||e.data)>=HOJE_ISO;
-  const col=(t,cls,l,extra)=>`<div class="rcol ${cls}"><div class="h3">${t} <span class="muted">(${l.length})</span></div>${l.map(m=>`<div class="rli">${avM(m.id,'sm')}<div class="grow"><b class="small">${esc(m.empresa)}</b>${extra?extra(m):''}</div></div>`).join('')||'<div class="tiny muted">—</div>'}</div>`;
+  const col=(t,cls,l,extra)=>`<div class="rcol ${cls}"><div class="h3">${t} <span class="muted">(${l.length})</span></div>${l.map(u=>`<div class="rli">${avM(u.membro,'sm')}<div class="grow"><b class="small">${esc(u.nome)}</b> <span class="tiny muted">${esc(membro(u.membro).empresa)}</span>${extra?extra(u):''}</div></div>`).join('')||'<div class="tiny muted">—</div>'}</div>`;
   return `<div class="row wrap" style="margin-bottom:10px"><div class="grow">${barraRsvp(e)}</div>${botoesRsvp(e,true)}</div>
-    <div class="rcols">${col('Confirmados','v',s.vou,m=>`<div class="tiny muted">em ${dtc(e.rsvp[m.id].em)}</div>`)}${col('Ausências','n',s.nao,m=>`<div class="tiny muted">${esc(e.rsvp[m.id].motivo||'sem motivo informado')}</div>`)}${col('Sem resposta','s',s.sem,m=>`<div class="tiny muted">${NIVEIS[m.nivel].nome}</div>`)}</div>
+    <div class="rcols">${col('Confirmados','v',s.vou,u=>`<div class="tiny muted">em ${dtc(e.rsvpP[u.id].em)}</div>`)}${col('Ausências','n',s.nao,u=>`<div class="tiny muted">${esc(e.rsvpP[u.id].motivo||'sem motivo informado')}</div>`)}${col('Sem resposta','s',s.sem,u=>`<div class="tiny muted">${NIVEIS[membro(u.membro).nivel].nome}</div>`)}</div>
     ${adm&&fut&&s.sem.length?`<div class="tfoot"><button class="btn sm" onclick="cobrarRsvp('${e.id}')">${ICON.mail} Cobrar resposta de ${s.sem.length}</button></div>`:''}`;
 }
 function cobrarRsvp(eid){ const e=S.encontros.find(x=>x.id===eid); const s=statusRsvp(e);
-  S.disparos.unshift({id:uid('d'),ts:Date.now(),data:HOJE_ISO,canal:'email',para:`${s.sem.length} membros sem resposta`,assunto:`[Orchestra] Confirme sua presença: ${e.titulo} (${dt(e.data)})`,corpo:`Olá! Ainda não recebemos sua confirmação para ${e.titulo}, em ${dt(e.data)}${e.horario?', '+e.horario:''} (${e.local}). Responda "Vou" ou "Não vou" na Agenda Orchestra da plataforma.`});
-  save(); toast(`Lembrete enviado para ${s.sem.length} membros.`); }
+  S.disparos.unshift({id:uid('d'),ts:Date.now(),data:HOJE_ISO,canal:'email',para:`${s.sem.length} pessoas sem resposta`,assunto:`[Orchestra] Confirme sua presença: ${e.titulo} (${dt(e.data)})`,corpo:`Olá! Ainda não recebemos sua confirmação para ${e.titulo}, em ${dt(e.data)}${e.horario?', '+e.horario:''} (${e.local}). Responda "Vou" ou "Não vou" na Agenda Orchestra da plataforma.`});
+  save(); toast(`Lembrete enviado para ${s.sem.length} pessoas.`); }
 /* cartões de status dos próximos encontros (topo da Agenda Orchestra) */
 function statusProximos(encs){
   const cf=!!V.confirmar; let l=encs.filter(e=>TEM_RSVP(e)&&!e.secundario&&(e.dataFim||e.data)>=HOJE_ISO);
@@ -4807,10 +4820,11 @@ function desenharAcessos(){
   const cls={ativo:'t-green',conv:'t-amber',off:'t-gray',sem:'t-red'};
   modal('Contas e acessos', `<div class="row wrap" style="gap:10px;margin-bottom:10px"><div class="grow small">Cada pessoa entra com o próprio e-mail e uma senha que ela cria pelo link do convite. O nível vem da empresa (associado, parceiro ou indicado).</div>
       <button class="btn sm" onclick="novaPessoa()">+ Pessoa</button>${sem.length?`<button class="btn pri sm" onclick="convidarTodos()">✉ Convidar ${sem.length} sem acesso</button>`:''}</div>
-    <div class="tblwrap" style="max-height:420px;overflow:auto"><table class="tb"><thead><tr><th>Pessoa</th><th>Empresa</th><th>E-mail de acesso</th><th>Situação</th><th></th></tr></thead><tbody>
+    <div class="tblwrap" style="max-height:420px;overflow:auto"><table class="tb"><thead><tr><th>Pessoa</th><th>Empresa</th><th>E-mail de acesso</th><th>Celular (WhatsApp)</th><th>Situação</th><th></th></tr></thead><tbody>
     ${us.map(u=>{ const s=situacaoAcesso(u); const em=s.email||emailDe(u);
       return `<tr><td class="small"><b>${esc(u.nome)}</b></td><td class="small">${u.admin?'Coordenação':esc(membro(u.membro).empresa)+' <span class="tiny muted">· '+NIVEIS[membro(u.membro).nivel].nome.toLowerCase()+'</span>'}</td>
         <td class="small">${s.k==='sem'||s.k==='conv'?`<input class="inp cmp" style="min-width:200px" value="${esc(em)}" onchange="S.usuarios.find(x=>x.id==='${u.id}').email=this.value.trim().toLowerCase();save()">`:esc(em)}</td>
+        <td class="small"><input class="inp cmp" style="width:150px" value="${esc(u.fone||'')}" placeholder="(51) 99999-9999" onchange="S.usuarios.find(x=>x.id==='${u.id}').fone=this.value.trim();save()" title="Para as mensagens automáticas"></td>
         <td class="small"><span class="pill ${cls[s.k]}">${s.t}</span></td>
         <td class="small" style="white-space:nowrap">${u.id===S.me?'':s.k==='sem'?`<button class="btn sm" onclick="convidar('${u.id}')">✉ Convidar</button><button class="btn ghost sm" onclick="gerarLinkConvite('${u.id}')" title="Gera o link para você mandar pelo WhatsApp ou e-mail (não depende do envio de e-mail da plataforma)">🔗 Gerar link</button>`:s.k==='conv'?`<button class="btn ghost sm" onclick="convidar('${u.id}',true)">Reenviar</button><button class="btn ghost sm" onclick="gerarLinkConvite('${u.id}')">🔗 Gerar link</button>`:s.k==='ativo'?`<button class="btn ghost sm" onclick="gerarLinkConvite('${u.id}')" title="Gera um link para a pessoa criar uma senha nova">🔗 Link de nova senha</button><button class="btn ghost sm" onclick="ativarConta('${u.id}',false)">Desativar</button>`:`<button class="btn ghost sm" onclick="ativarConta('${u.id}',true)">Reativar</button>`}</td></tr>`; }).join('')}
     </tbody></table></div>
@@ -4959,7 +4973,7 @@ function montarEnc(p, d, i, velho){
   let cidade = alt ? (p.cidadeAlt||p.cidade) : (p.cidades||[]).length>1 ? p.cidades[posCid%p.cidades.length] : p.cidade;
   let local = alt ? (p.localAlt||p.local) : p.local;
   if(velho && velho.cidade===cidade && velho.local && velho.local!=='A definir' && (!local || local==='A definir')) local=velho.local;   // mantém o local já combinado
-  const e = Object.assign(velho||{id:uid('e'), rsvp:{}}, {tipo:p.tipo, padrao:p.id, data:d, horario:p.horario||'', local:local||'A definir', cidade:cidade||'—', modo:alt?(p.modoAlt||'presencial'):p.modo});
+  const e = Object.assign(velho||{id:uid('e'), rsvp:{}, rsvpP:{}}, {tipo:p.tipo, padrao:p.id, data:d, horario:p.horario||'', local:local||'A definir', cidade:cidade||'—', modo:alt?(p.modoAlt||'presencial'):p.modo});
   if(p.tipo==='vi'){ e.titulo=p.nome+' — '+MESES[m-1];
     if(!velho){ const r=rodizioAssoc(); const k=S.encontros.filter(x=>x.tipo==='vi'&&x.data<d).length+i; Object.assign(e,{b4:r.length?r[k%r.length].id:null, c1:r.length?r[(k+3)%r.length].id:null, c1tema:'', presenca:[], avaliacoes:[], notas:{}}); } }
   if(p.tipo==='hh'){ e.titulo=p.nome+((p.cidades||[]).length>1?' '+siglaCid(cidade):''); if(!velho) Object.assign(e,{pautaLivre:p.pautaLivre||'Pauta livre.', confirmados:[]}); }
@@ -4968,7 +4982,7 @@ function montarEnc(p, d, i, velho){
     const pl=pautaLista(p); e.pautaItens=pl.map(x=>x.t); e.pautaMin=pl.map(x=>+x.m||0); if(!velho) e.notas={}; }
   return e;
 }
-const temRespostas = e => Object.keys(e.rsvp||{}).length || Object.values(e.notas||{}).some(Boolean) || (e.presenca||[]).length || (e.temas||[]).length;
+const temRespostas = e => Object.keys(e.rsvp||{}).length || Object.keys(e.rsvpP||{}).length || Object.values(e.notas||{}).some(Boolean) || (e.presenca||[]).length || (e.temas||[]).length;
 /* soCriar: só cria o que falta (não mexe nos encontros já marcados) */
 function aplicarPadrao(pid, soCriar){
   const p=padrao(pid); const datas=datasDoPadrao(p);
@@ -4980,7 +4994,7 @@ function aplicarPadrao(pid, soCriar){
   if(porMes) datas.forEach((d,i)=>{ if(par[i]) return; const v=fut.find(e=>!usados.has(e) && e.data.slice(0,7)===d.slice(0,7)); if(v){ usados.add(v); par[i]=v; } });
   datas.forEach((d,i)=>{
     let v=par[i]; if(!v && !soCriar){ v=fut.find(e=>!usados.has(e) && !(p.pular||[]).includes(e.data)); if(v) usados.add(v); }   // encontro de data pulada não muda de data: é cancelado
-    if(v){ if(soCriar) return; if(v.data!==d){ r.movidos++; if(Object.keys(v.rsvp||{}).length) r.comResp++; } const antes=fotoEnc(v); montarEnc(p,d,passados+i,v); r.avisos.push(...avisarTroca(v,antes)); return; }
+    if(v){ if(soCriar) return; if(v.data!==d){ r.movidos++; if(Object.keys(v.rsvpP||v.rsvp||{}).length) r.comResp++; } const antes=fotoEnc(v); montarEnc(p,d,passados+i,v); r.avisos.push(...avisarTroca(v,antes)); return; }
     S.encontros.push(montarEnc(p,d,passados+i)); r.criados++;
   });
   // data pulada (feriado etc.) cancela mesmo com respostas, e quem tinha confirmado recebe o aviso; fora disso, encontro com respostas fica
@@ -5186,8 +5200,8 @@ function alertasDevidos(){
     const antes=[...(c.agenda.antes||[])].sort((a,b)=>a-b), max=antes[antes.length-1]||0, prox={};
     S.encontros.filter(e=>TEM_RSVP(e)&&e.data>=HOJE_ISO&&(c.agenda.tipos||[]).includes(e.tipo)).sort((a,b)=>a.data.localeCompare(b.data)).forEach(e=>{ const g=e.padrao||e.tipo; if(!prox[g]) prox[g]=e; });
     Object.values(prox).forEach(e=>{ const d=diasAte(e.data); if(d>max) return; const t=antes.find(x=>x>=d);
-      const sem=new Set(statusRsvp(e).sem.map(m=>m.id));
-      ps.filter(u=>sem.has(u.membro)).forEach(u=>add('agenda',`ag:${e.id}:${t}:${u.id}`,u,`Confirme sua participação: ${e.titulo} em ${dt(e.data)}`,`${d===0?'É hoje':d===1?'É amanhã':'Faltam '+d+' dias'} e ainda não temos a sua resposta. Confirme se vai ou avise a ausência na Agenda Orchestra.`)); });
+      const sem=new Set(statusRsvp(e).sem.map(u=>u.id));
+      ps.filter(u=>sem.has(u.id)).forEach(u=>add('agenda',`ag:${e.id}:${t}:${u.id}`,u,`Confirme sua participação: ${e.titulo} em ${dt(e.data)}`,`${d===0?'É hoje':d===1?'É amanhã':'Faltam '+d+' dias'} e ainda não temos a sua resposta. Confirme se vai ou avise a ausência na Agenda Orchestra.`)); });
   }
   return out;
 }
@@ -5248,9 +5262,9 @@ const fotoEnc = e => ({data:e.data, horario:e.horario||'', local:e.local||'', ci
 const textoEnc = f => [dt(f.data), f.horario, f.local&&f.local!=='A definir'?f.local:'', f.cidade&&f.cidade!=='Virtual'&&f.cidade!=='—'?f.cidade:'', f.modo].filter(Boolean).join(' · ');
 function avisarTroca(e, antes){
   const f=fotoEnc(e); if(['data','horario','local','cidade','modo'].every(k=>f[k]===antes[k])) return [];
-  const vao=Object.entries(e.rsvp||{}).filter(([,v])=>v&&v.r==='vou').map(([m])=>m); if(!vao.length) return [];
+  const vao=Object.entries(e.rsvpP||{}).filter(([,v])=>v&&v.r==='vou').map(([u])=>u); if(!vao.length) return [];
   const ts=Date.now(), log=alertasLog().slice(), novos=[];
-  S.usuarios.filter(u=>!u.admin&&vao.includes(u.membro)).forEach(u=>{
+  S.usuarios.filter(u=>vao.includes(u.id)).forEach(u=>{
     const titulo=f.data!==antes.data?`Data alterada: ${e.titulo} passou para ${dt(f.data)}`:`Alteração em ${e.titulo} de ${dt(f.data)}`;
     const a={id:uid('al'), em:HOJE_ISO, regra:'troca', chave:`troca:${e.id}:${u.id}:${ts}`, u:u.id, enc:e.id, titulo, texto:`Antes: ${textoEnc(antes)}. Agora: ${textoEnc(f)}. Sua confirmação foi mantida; se não puder, avise a ausência na Agenda Orchestra.`};
     log.push(a); novos.push(a);
@@ -5259,9 +5273,9 @@ function avisarTroca(e, antes){
   return novos;
 }
 function avisarCancelado(e){
-  const vao=Object.entries(e.rsvp||{}).filter(([,v])=>v&&v.r==='vou').map(([m])=>m); if(!vao.length) return [];
+  const vao=Object.entries(e.rsvpP||{}).filter(([,v])=>v&&v.r==='vou').map(([u])=>u); if(!vao.length) return [];
   const ts=Date.now(), log=alertasLog().slice(), novos=[];
-  S.usuarios.filter(u=>!u.admin&&vao.includes(u.membro)).forEach(u=>{
+  S.usuarios.filter(u=>vao.includes(u.id)).forEach(u=>{
     const titulo=`Cancelado: ${e.titulo} de ${dt(e.data)}`;
     const a={id:uid('al'), em:HOJE_ISO, regra:'troca', cancelado:true, data:e.data, chave:`cancel:${e.id}:${u.id}:${ts}`, u:u.id, enc:e.id, titulo, texto:`O encontro de ${textoEnc(fotoEnc(e))} não vai acontecer. Sua confirmação foi desconsiderada; os próximos seguem na Agenda Orchestra.`};
     log.push(a); novos.push(a);

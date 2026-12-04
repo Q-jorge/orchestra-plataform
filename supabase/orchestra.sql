@@ -168,6 +168,18 @@ begin
     'eu', jsonb_build_object('usuario', x.usuario, 'membro', x.membro, 'nivel', x.nivel));
 end $$;
 
+-- confirmação por pessoa (rsvpP) → por empresa (rsvp) e confirmados: a empresa "vai" se alguém dela vai
+create or replace function public.orq_rsvp_empresa(rp jsonb) returns jsonb
+language sql stable security definer set search_path = public as $$
+  with p as (
+    select u.dados->>'membro' m, r.value v from jsonb_each(coalesce(rp,'{}'::jsonb)) r
+      join public.orq_itens u on u.colecao='usuarios' and u.id = r.key and not u.apagado
+     where u.dados->>'membro' is not null and jsonb_typeof(r.value) = 'object'),
+  e as (select distinct on (m) m, v from p order by m, (v->>'r' = 'vou') desc, v->>'em' desc nulls last)
+  select jsonb_build_object('rsvp', coalesce((select jsonb_object_agg(m, v) from e), '{}'::jsonb),
+                            'confirmados', coalesce((select jsonb_agg(m) from e where v->>'r' = 'vou'), '[]'::jsonb))
+$$;
+
 -- ---------------------------------------------------------------------
 -- GRAVAÇÃO: lote [{c, i, d, a}] — cada item é aceito ou recusado
 -- ---------------------------------------------------------------------
@@ -215,7 +227,7 @@ begin
     elsif c = 'encontros' and tem and not apaga and x.nivel <> 'associado' then
       -- quem não é associado só confirma presença
       ok := public.orq_le(c, i, velho.dados, x);
-      if ok then d := velho.dados || jsonb_build_object('rsvp', d->'rsvp', 'confirmados', d->'confirmados'); end if;
+      if ok then d := velho.dados || case when d ? 'rsvpP' then jsonb_build_object('rsvpP', d->'rsvpP') else '{}'::jsonb end; end if;
     else
       meu := public.orq_meu(c, coalesce(d, velho.dados), x.membro, x.usuario)
              and (not tem or public.orq_meu(c, velho.dados, x.membro, x.usuario) or public.orq_le(c, i, velho.dados, x));
@@ -233,6 +245,19 @@ begin
     -- valores escondidos de quem não tem r_valores são preservados
     if ok and not apaga and tem and c in ('ops','projetos','prosp') and not public.orq_pode(x.acesso, x.nivel, 'r_valores') and velho.dados ? 'valor' then
       d := d || jsonb_build_object('valor', velho.dados->'valor');
+    end if;
+
+    -- confirmação por pessoa: cada um muda só a própria; a da empresa é refeita aqui (aba antiga sem rsvpP não apaga nada)
+    if ok and not apaga and c = 'encontros' and (tem or d ? 'rsvpP') and coalesce(d->>'tipo', velho.dados->>'tipo') in ('vi','hh','pe','rg') then
+      declare rp jsonb := case when tem then coalesce(velho.dados->'rsvpP', '{}'::jsonb) else coalesce(d->'rsvpP', '{}'::jsonb) end; minha jsonb := d->'rsvpP'->x.usuario;
+      begin
+        if tem then
+          if not (d ? 'rsvpP') then null;   -- não mexeu na confirmação: fica a que está
+          elsif minha is not null and jsonb_typeof(minha) = 'object' then rp := (rp - x.usuario) || jsonb_build_object(x.usuario, minha);
+          else rp := rp - x.usuario; end if;
+        end if;
+        d := d || jsonb_build_object('rsvpP', rp) || public.orq_rsvp_empresa(rp);
+      end;
     end if;
 
     if ok then
@@ -444,19 +469,24 @@ declare
   rc jsonb := coalesce(cfg->'conf', '{}'); rr jsonb := coalesce(cfg->'ref', '{}');
   e record; p record; d int; ini numeric; m text[]; lista text; n int;
 begin
-  -- pessoas que podem receber: usuário de associado/membro ativo, com conta ativa e celular no cadastro da empresa
+  -- pessoas que podem receber: usuário (admin inclusive) de empresa ativa, com conta ativa e celular (o da conta; senão o do contato com o mesmo nome)
   create temp table if not exists _orq_pess (usuario text, nome text, membro text, nivel text, empresa text, fone text) on commit drop;
   truncate _orq_pess;
   insert into _orq_pess
   select u.id, u.dados->>'nome', mb.id, coalesce(mb.dados->>'nivel','indicado'), mb.dados->>'empresa',
          (select case when length(f) <= 11 then '55'||f else f end from (
-            select regexp_replace(split_part(regexp_replace(coalesce(c->>'fone',''),'[;,|]| e ','/','g'),'/',1),'\D','','g') f from jsonb_array_elements(coalesce(mb.dados->'contatos','[]')) c
-             where lower(trim(c->>'nome')) = lower(trim(u.dados->>'nome')) limit 1) z where length(f) >= 10)
+            select regexp_replace(split_part(regexp_replace(coalesce(t,''),'[;,|]| e ','/','g'),'/',1),'\D','','g') f, o from (
+              select u.dados->>'fone' t, 0 o
+              union all
+              select c->>'fone', 1 from jsonb_array_elements(coalesce(mb.dados->'contatos','[]')) c
+               where split_part(lower(trim(c->>'nome')),' ',1) = split_part(lower(trim(u.dados->>'nome')),' ',1)
+                 and regexp_replace(lower(trim(c->>'nome')),'^.* ','') = regexp_replace(lower(trim(u.dados->>'nome')),'^.* ','')) t0) z
+           where length(f) >= 10 order by o limit 1)
     from public.orq_itens u
     join public.orq_itens mb on mb.colecao='membros' and mb.id = u.dados->>'membro' and not mb.apagado
          and coalesce(mb.dados->>'desligado','false') in ('false','')
     join public.orq_perfis pf on pf.usuario_id = u.id and pf.ativo
-   where u.colecao='usuarios' and not u.apagado and coalesce(u.dados->>'admin','false') <> 'true';
+   where u.colecao='usuarios' and not u.apagado;   -- admins que são de uma empresa associada também recebem
   delete from _orq_pess where fone is null;
 
   -- 1 · confirmação de cada encontro, N dias antes (0 = no dia, antes de começar)
@@ -471,7 +501,7 @@ begin
       ini := case when m is null then null else m[1]::numeric + coalesce(m[2]::numeric,0)/60 end;
       if d = 0 and ini is not null and h >= ini and not p_ignorar_hora then continue; end if;   -- já começou
       for p in select * from _orq_pess x
-                where not (coalesce(e.dados->'rsvp','{}'::jsonb) ? x.membro)
+                where not (coalesce(e.dados->'rsvpP','{}'::jsonb) ? x.usuario)
                   and (x.nivel = 'associado' or not (e.dados->>'tipo' = 'pe' or (e.dados->>'tipo' = 'rg' and coalesce(e.dados->>'publico','') = 'associados'))) loop
         chave := 'conf:'||e.id||':'||d||':'||p.usuario; regra := 'conf'; usuario := p.usuario; nome := p.nome; empresa := p.empresa; fone := p.fone;
         texto := public.orq_msg_texto(rc->>'texto', jsonb_build_object('nome', split_part(p.nome,' ',1), 'evento', e.dados->>'titulo',
@@ -485,7 +515,7 @@ begin
     end loop;
   end if;
 
-  -- 2 · reforço semanal: os próximos N encontros que ainda esperam a resposta da empresa
+  -- 2 · reforço semanal: os próximos N encontros que ainda esperam a resposta da pessoa
   if coalesce((rr->>'ativo')::boolean, false) and (p_ignorar_hora or (extract(isodow from hoje) = coalesce((rr->>'dia')::int, 1) and h >= coalesce((rr->>'hora')::numeric, 9))) then
     n := coalesce((rr->>'qtd')::int, 4);
     for p in select * from _orq_pess loop
@@ -497,7 +527,7 @@ begin
                  and (i.dados->>'data') ~ '^\d{4}-\d{2}-\d{2}$' and (i.dados->>'data')::date >= hoje
                  and (p.nivel = 'associado' or not (i.dados->>'tipo' = 'pe' or (i.dados->>'tipo' = 'rg' and coalesce(i.dados->>'publico','') = 'associados')))
                order by i.dados->>'data' limit n) x
-       where not (coalesce(x.dados->'rsvp','{}'::jsonb) ? p.membro);
+       where not (coalesce(x.dados->'rsvpP','{}'::jsonb) ? p.usuario);
       if lista is null then continue; end if;
       chave := 'ref:'||hoje||':'||p.usuario; regra := 'ref'; usuario := p.usuario; nome := p.nome; empresa := p.empresa; fone := p.fone;
       texto := public.orq_msg_texto(rr->>'texto', jsonb_build_object('nome', split_part(p.nome,' ',1), 'lista', lista, 'qtd', n, 'link', link));
@@ -553,3 +583,30 @@ begin
 end $$;
 revoke execute on function public.orq_msg_painel() from public, anon;
 grant execute on function public.orq_msg_painel() to authenticated;
+
+-- ---------------------------------------------------------------------
+-- MIGRAÇÃO (uma vez): confirmação por empresa → por pessoa. A resposta antiga
+-- fica com o contato principal (usuário com o nome do 1º contato), senão com o
+-- 1º usuário não admin. Só mexe em encontro que ainda não tem rsvpP.
+-- ---------------------------------------------------------------------
+do $$
+declare e record; rp jsonb; k text; v jsonb; u text;
+  sem_acento text := 'áàâãäéèêëíìîïóòôõöúùûüçÁÀÂÃÄÉÈÊËÍÌÎÏÓÒÔÕÖÚÙÛÜÇ'; base text := 'aaaaaeeeeiiiiooooouuuucAAAAAEEEEIIIIOOOOOUUUUC';
+begin
+  for e in select id, dados from public.orq_itens where colecao='encontros' and not apagado and dados->>'tipo' in ('vi','hh','pe','rg') and not (dados ? 'rsvpP') loop
+    rp := '{}';
+    for k, v in select * from jsonb_each(coalesce(e.dados->'rsvp','{}')) loop
+      select us.id into u from public.orq_itens us
+        left join public.orq_itens mb on mb.colecao='membros' and mb.id = k
+       where us.colecao='usuarios' and not us.apagado and us.dados->>'membro' = k
+       order by (select count(*) from (select regexp_split_to_array(lower(translate(trim(us.dados->>'nome'), sem_acento, base)),'\s+') a,
+                                             regexp_split_to_array(lower(translate(trim(mb.dados->'contatos'->0->>'nome'), sem_acento, base)),'\s+') b) w
+                  where a[1] = b[1] and a[array_length(a,1)] = b[array_length(b,1)]) desc,
+                coalesce(us.dados->>'admin','false') = 'true', us.id
+       limit 1;
+      if u is not null then rp := rp || jsonb_build_object(u, v); end if;
+    end loop;
+    update public.orq_itens set dados = dados || jsonb_build_object('rsvpP', rp) || public.orq_rsvp_empresa(rp), atualizado_em = clock_timestamp()
+     where colecao='encontros' and id = e.id;
+  end loop;
+end $$;

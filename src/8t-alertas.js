@@ -36,8 +36,8 @@ function alertasDevidos(){
     const antes=[...(c.agenda.antes||[])].sort((a,b)=>a-b), max=antes[antes.length-1]||0, prox={};
     S.encontros.filter(e=>TEM_RSVP(e)&&e.data>=HOJE_ISO&&(c.agenda.tipos||[]).includes(e.tipo)).sort((a,b)=>a.data.localeCompare(b.data)).forEach(e=>{ const g=e.padrao||e.tipo; if(!prox[g]) prox[g]=e; });
     Object.values(prox).forEach(e=>{ const d=diasAte(e.data); if(d>max) return; const t=antes.find(x=>x>=d);
-      const sem=new Set(statusRsvp(e).sem.map(m=>m.id));
-      ps.filter(u=>sem.has(u.membro)).forEach(u=>add('agenda',`ag:${e.id}:${t}:${u.id}`,u,`Confirme sua participação: ${e.titulo} em ${dt(e.data)}`,`${d===0?'É hoje':d===1?'É amanhã':'Faltam '+d+' dias'} e ainda não temos a sua resposta. Confirme se vai ou avise a ausência na Agenda Orchestra.`)); });
+      const sem=new Set(statusRsvp(e).sem.map(u=>u.id));
+      ps.filter(u=>sem.has(u.id)).forEach(u=>add('agenda',`ag:${e.id}:${t}:${u.id}`,u,`Confirme sua participação: ${e.titulo} em ${dt(e.data)}`,`${d===0?'É hoje':d===1?'É amanhã':'Faltam '+d+' dias'} e ainda não temos a sua resposta. Confirme se vai ou avise a ausência na Agenda Orchestra.`)); });
   }
   return out;
 }
@@ -98,9 +98,9 @@ const fotoEnc = e => ({data:e.data, horario:e.horario||'', local:e.local||'', ci
 const textoEnc = f => [dt(f.data), f.horario, f.local&&f.local!=='A definir'?f.local:'', f.cidade&&f.cidade!=='Virtual'&&f.cidade!=='—'?f.cidade:'', f.modo].filter(Boolean).join(' · ');
 function avisarTroca(e, antes){
   const f=fotoEnc(e); if(['data','horario','local','cidade','modo'].every(k=>f[k]===antes[k])) return [];
-  const vao=Object.entries(e.rsvp||{}).filter(([,v])=>v&&v.r==='vou').map(([m])=>m); if(!vao.length) return [];
+  const vao=Object.entries(e.rsvpP||{}).filter(([,v])=>v&&v.r==='vou').map(([u])=>u); if(!vao.length) return [];
   const ts=Date.now(), log=alertasLog().slice(), novos=[];
-  S.usuarios.filter(u=>!u.admin&&vao.includes(u.membro)).forEach(u=>{
+  S.usuarios.filter(u=>vao.includes(u.id)).forEach(u=>{
     const titulo=f.data!==antes.data?`Data alterada: ${e.titulo} passou para ${dt(f.data)}`:`Alteração em ${e.titulo} de ${dt(f.data)}`;
     const a={id:uid('al'), em:HOJE_ISO, regra:'troca', chave:`troca:${e.id}:${u.id}:${ts}`, u:u.id, enc:e.id, titulo, texto:`Antes: ${textoEnc(antes)}. Agora: ${textoEnc(f)}. Sua confirmação foi mantida; se não puder, avise a ausência na Agenda Orchestra.`};
     log.push(a); novos.push(a);
@@ -109,9 +109,9 @@ function avisarTroca(e, antes){
   return novos;
 }
 function avisarCancelado(e){
-  const vao=Object.entries(e.rsvp||{}).filter(([,v])=>v&&v.r==='vou').map(([m])=>m); if(!vao.length) return [];
+  const vao=Object.entries(e.rsvpP||{}).filter(([,v])=>v&&v.r==='vou').map(([u])=>u); if(!vao.length) return [];
   const ts=Date.now(), log=alertasLog().slice(), novos=[];
-  S.usuarios.filter(u=>!u.admin&&vao.includes(u.membro)).forEach(u=>{
+  S.usuarios.filter(u=>vao.includes(u.id)).forEach(u=>{
     const titulo=`Cancelado: ${e.titulo} de ${dt(e.data)}`;
     const a={id:uid('al'), em:HOJE_ISO, regra:'troca', cancelado:true, data:e.data, chave:`cancel:${e.id}:${u.id}:${ts}`, u:u.id, enc:e.id, titulo, texto:`O encontro de ${textoEnc(fotoEnc(e))} não vai acontecer. Sua confirmação foi desconsiderada; os próximos seguem na Agenda Orchestra.`};
     log.push(a); novos.push(a);
