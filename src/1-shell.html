@@ -605,6 +605,14 @@ tr.tot td{border-top:2px solid var(--line2)}
 .tstep.ok .tnum{background:var(--green);border-color:var(--green);color:#fff}
 .tstep .tsb{padding:0 16px 16px 58px}
 .tfoot{display:flex;justify-content:flex-end;align-items:center;gap:8px;margin-top:14px}
+.tcomo{background:var(--brass-soft);border-radius:10px;padding:10px 14px;margin-bottom:14px}
+.tcomo ol{margin:0;padding-left:20px;font-size:13px;line-height:1.5;color:var(--ink2)}.tcomo li{margin:3px 0}
+.tut-alvo{outline:3px solid var(--brass)!important;outline-offset:3px;border-radius:8px;animation:tutPulso 1.4s ease-in-out 3}
+@keyframes tutPulso{50%{outline-offset:7px}}
+.tut-bolha{position:fixed;z-index:9999;max-width:300px;background:var(--navy);color:#fff;border-radius:10px;padding:10px 12px;font-size:13px;line-height:1.4;box-shadow:0 8px 24px rgba(0,0,0,.25)}
+.tut-bolha b{display:block;font-size:11px;letter-spacing:.06em;text-transform:uppercase;opacity:.75;margin-bottom:3px}
+.tut-bolha.cima::before,.tut-bolha.baixo::after{content:'';position:absolute;left:calc(50% - 7px);border:7px solid transparent}
+.tut-bolha.cima::before{top:-14px;border-bottom-color:var(--navy)}.tut-bolha.baixo::after{bottom:-14px;border-top-color:var(--navy)}
 @media (max-width:820px){.tstep .tsb{padding:0 14px 14px}}
 /* ---------- K: PAA ---------- */
 .paa th,.paa td{padding:7px 6px}
