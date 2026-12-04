@@ -179,6 +179,7 @@ language sql stable security definer set search_path = public as $$
   select jsonb_build_object('rsvp', coalesce((select jsonb_object_agg(m, v) from e), '{}'::jsonb),
                             'confirmados', coalesce((select jsonb_agg(m) from e where v->>'r' = 'vou'), '[]'::jsonb))
 $$;
+revoke execute on function public.orq_rsvp_empresa(jsonb) from public, anon, authenticated;
 
 -- ---------------------------------------------------------------------
 -- GRAVAÇÃO: lote [{c, i, d, a}] — cada item é aceito ou recusado
