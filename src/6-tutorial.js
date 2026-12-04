@@ -180,7 +180,7 @@ const TUT_COMO = {
     'Clique em <b>Marcos conferidos, concluir</b> (ou <b>Entendi, concluir</b>, se ainda não houver projetos).']}),
 };
 function blocoComo(pid, m){ const f=TUT_COMO[pid]; if(!f) return ''; const c=f(m);
-  return `<div class="tcomo"><div class="row" style="gap:8px;margin-bottom:6px"><b class="small grow">Como fazer</b><button class="btn ghost sm" onclick="event.stopPropagation();tutMostrar('${pid}')">Mostrar onde ${ICON.arrow}</button></div>
+  return `<div class="tcomo"><div class="row" style="gap:8px;margin-bottom:6px"><b class="small grow">Como fazer</b><button class="btn ghost sm" onclick="event.stopPropagation();tutMostrar('${pid}')">Mostrar onde ${ICON.arrow}</button><button class="btn ghost sm" title="Abre o manual na página deste passo" onclick="event.stopPropagation();abrirManual('${pid}')">📘 Instrução completa</button></div>
     <ol>${c.passos.map(x=>`<li>${x}</li>`).join('')}</ol></div>`; }
 function tutMostrar(pid){ const c=TUT_COMO[pid](membro(meuMembro())); apontarTut(c.alvo, c.dica); }
 function apontarTut(sel, texto){
@@ -203,3 +203,7 @@ function apontarTut(sel, texto){
   }, 450);
 }
 function limparApontaTut(){ document.querySelectorAll('.tut-alvo').forEach(x=>x.classList.remove('tut-alvo')); const b=document.getElementById('tutBolha'); if(b) b.remove(); }
+/* manual em PDF (docs/manual.py), uma página por passo; ao mudar a paginação, o script imprime o mapa novo */
+const DOC_MANUAL = 'manual/Manual-Primeiros-passos-Orchestra.pdf';
+const MANUAL_PAG = {perfil:3, carteira:4, oport:5, apresent:6, agenda:7, projetos:8};
+function abrirManual(pid){ const p=pid&&MANUAL_PAG[pid]; window.open(DOC_MANUAL+(p?'#page='+p:''),'_blank','noopener'); }

@@ -9,3 +9,8 @@ deck/
 supabase/
 montar.sh
 *.py
+
+# o manual dos Primeiros passos sobe junto (o *.pdf acima vale para o resto)
+!manual/
+!manual/Manual-Primeiros-passos-Orchestra.pdf
+docs/
