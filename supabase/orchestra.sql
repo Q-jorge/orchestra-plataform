@@ -389,3 +389,167 @@ delete from public.orq_convites c where exists (select 1 from public.orq_perfis 
 -- funções: ninguém de fora (anon/public) executa; logado só as de uso do app
 revoke execute on all functions in schema public from public, anon;
 grant execute on function public.orq_carregar(timestamptz), public.orq_gravar(jsonb), public.orq_eu(), public.orq_acessos(), public.orq_ativar(text, boolean) to authenticated;
+
+-- ---------------------------------------------------------------------
+-- MENSAGENS AUTOMÁTICAS (WhatsApp). Configuração em obj/mensagens (tela
+-- Administração → Mensagens automáticas). O banco não tem agendador: o robô
+-- de WhatsApp (carteiro-orchestra, no Mac do Jorge) chama orq_msg_pegar a
+-- cada minuto com o código do carteiro; a função gera o que está devido,
+-- guarda em orq_wa_envios (a chave impede repetir) e devolve a fila.
+-- ---------------------------------------------------------------------
+create table if not exists public.orq_wa_envios (
+  chave      text primary key,
+  regra      text not null,
+  usuario    text not null,
+  fone       text not null,
+  texto      text not null,
+  criado_em  timestamptz not null default now(),
+  status     text not null default 'fila',      -- fila · enviado · erro
+  enviado_em timestamptz,
+  erro       text
+);
+create table if not exists public.orq_segredos (nome text primary key, valor text not null);
+alter table public.orq_wa_envios enable row level security;
+alter table public.orq_segredos enable row level security;
+revoke all on public.orq_wa_envios, public.orq_segredos from anon, authenticated;
+insert into public.orq_segredos (nome, valor)
+values ('carteiro', replace(gen_random_uuid()::text,'-','') || replace(gen_random_uuid()::text,'-',''))
+on conflict (nome) do nothing;
+
+create or replace function public.orq_msg_cfg() returns jsonb
+language sql stable security definer set search_path = public as $$
+  select coalesce((select dados->'v' from public.orq_itens where colecao='obj' and id='mensagens' and not apagado), '{}'::jsonb)
+$$;
+
+-- texto com as variáveis trocadas
+create or replace function public.orq_msg_texto(t text, v jsonb) returns text
+language plpgsql immutable as $$
+declare k text; r text := coalesce(t,'');
+begin
+  for k in select jsonb_object_keys(v) loop r := replace(r, '{'||k||'}', coalesce(v->>k,'')); end loop;
+  return r;
+end $$;
+
+-- o que está devido agora (não grava nada)
+create or replace function public.orq_msg_devidas(p_ignorar_hora boolean default false)
+returns table(chave text, regra text, usuario text, nome text, empresa text, fone text, texto text)
+language plpgsql security definer set search_path = public as $$
+#variable_conflict use_column
+declare
+  cfg jsonb := public.orq_msg_cfg();
+  agora timestamp := now() at time zone 'America/Sao_Paulo';
+  hoje date := agora::date; h numeric := extract(hour from agora) + extract(minute from agora)/60;
+  link text := coalesce(cfg->>'link', 'https://orchestra-rede.vercel.app/?ir=confirmar');
+  sem text[] := array['dom','seg','ter','qua','qui','sex','sáb'];
+  rc jsonb := coalesce(cfg->'conf', '{}'); rr jsonb := coalesce(cfg->'ref', '{}');
+  e record; p record; d int; ini numeric; m text[]; lista text; n int;
+begin
+  -- pessoas que podem receber: usuário de associado/membro ativo, com conta ativa e celular no cadastro da empresa
+  create temp table if not exists _orq_pess (usuario text, nome text, membro text, nivel text, empresa text, fone text) on commit drop;
+  truncate _orq_pess;
+  insert into _orq_pess
+  select u.id, u.dados->>'nome', mb.id, coalesce(mb.dados->>'nivel','indicado'), mb.dados->>'empresa',
+         (select case when length(f) <= 11 then '55'||f else f end from (
+            select regexp_replace(coalesce(c->>'fone',''),'\D','','g') f from jsonb_array_elements(coalesce(mb.dados->'contatos','[]')) c
+             where lower(trim(c->>'nome')) = lower(trim(u.dados->>'nome')) limit 1) z where length(f) >= 10)
+    from public.orq_itens u
+    join public.orq_itens mb on mb.colecao='membros' and mb.id = u.dados->>'membro' and not mb.apagado
+         and coalesce(mb.dados->>'desligado','false') in ('false','')
+    join public.orq_perfis pf on pf.usuario_id = u.id and pf.ativo
+   where u.colecao='usuarios' and not u.apagado and coalesce(u.dados->>'admin','false') <> 'true';
+  delete from _orq_pess where fone is null;
+
+  -- 1 · confirmação de cada encontro, N dias antes (0 = no dia, antes de começar)
+  if coalesce((rc->>'ativo')::boolean, false) and (p_ignorar_hora or h >= coalesce((rc->>'hora')::numeric, 9)) then
+    for e in select i.id, i.dados from public.orq_itens i
+              where i.colecao='encontros' and not i.apagado and i.dados->>'tipo' in ('vi','hh','pe','rg')
+                and i.dados->>'tipo' in (select jsonb_array_elements_text(coalesce(rc->'tipos','["vi","hh","pe","rg"]')))
+                and (i.dados->>'data') ~ '^\d{4}-\d{2}-\d{2}$'
+                and ((i.dados->>'data')::date - hoje) in (select jsonb_array_elements_text(coalesce(rc->'dias','[2,0]'))::int) loop
+      d := (e.dados->>'data')::date - hoje;
+      m := regexp_match(coalesce(e.dados->>'horario',''), '(\d{1,2})h(\d{2})?');
+      ini := case when m is null then null else m[1]::numeric + coalesce(m[2]::numeric,0)/60 end;
+      if d = 0 and ini is not null and h >= ini and not p_ignorar_hora then continue; end if;   -- já começou
+      for p in select * from _orq_pess x
+                where not (coalesce(e.dados->'rsvp','{}'::jsonb) ? x.membro)
+                  and (x.nivel = 'associado' or not (e.dados->>'tipo' = 'pe' or (e.dados->>'tipo' = 'rg' and coalesce(e.dados->>'publico','') = 'associados'))) loop
+        chave := 'conf:'||e.id||':'||d||':'||p.usuario; regra := 'conf'; usuario := p.usuario; nome := p.nome; empresa := p.empresa; fone := p.fone;
+        texto := public.orq_msg_texto(rc->>'texto', jsonb_build_object('nome', split_part(p.nome,' ',1), 'evento', e.dados->>'titulo',
+                 'data', to_char((e.dados->>'data')::date,'DD/MM')||' ('||sem[extract(dow from (e.dados->>'data')::date)::int+1]||')',
+                 'horario', coalesce(nullif(e.dados->>'horario',''),'horário a confirmar'),
+                 'quando', case d when 0 then 'hoje' when 1 then 'amanhã' else 'em '||d||' dias' end,
+                 'local', concat_ws(' · ', nullif(nullif(e.dados->>'local',''),'A definir'), nullif(nullif(nullif(e.dados->>'cidade',''),'Virtual'),'—')),
+                 'link', link));
+        return next;
+      end loop;
+    end loop;
+  end if;
+
+  -- 2 · reforço semanal: os próximos N encontros que ainda esperam a resposta da empresa
+  if coalesce((rr->>'ativo')::boolean, false) and (p_ignorar_hora or (extract(isodow from hoje) = coalesce((rr->>'dia')::int, 1) and h >= coalesce((rr->>'hora')::numeric, 9))) then
+    n := coalesce((rr->>'qtd')::int, 4);
+    for p in select * from _orq_pess loop
+      select string_agg('• '||to_char((x.dados->>'data')::date,'DD/MM')||' ('||sem[extract(dow from (x.dados->>'data')::date)::int+1]||') · '||(x.dados->>'titulo')
+                        ||coalesce(' · '||nullif(x.dados->>'horario',''),''), E'\n' order by x.dados->>'data')
+        into lista
+        from (select i.dados from public.orq_itens i
+               where i.colecao='encontros' and not i.apagado and i.dados->>'tipo' in ('vi','hh','pe','rg')
+                 and (i.dados->>'data') ~ '^\d{4}-\d{2}-\d{2}$' and (i.dados->>'data')::date >= hoje
+                 and (p.nivel = 'associado' or not (i.dados->>'tipo' = 'pe' or (i.dados->>'tipo' = 'rg' and coalesce(i.dados->>'publico','') = 'associados')))
+               order by i.dados->>'data' limit n) x
+       where not (coalesce(x.dados->'rsvp','{}'::jsonb) ? p.membro);
+      if lista is null then continue; end if;
+      chave := 'ref:'||hoje||':'||p.usuario; regra := 'ref'; usuario := p.usuario; nome := p.nome; empresa := p.empresa; fone := p.fone;
+      texto := public.orq_msg_texto(rr->>'texto', jsonb_build_object('nome', split_part(p.nome,' ',1), 'lista', lista, 'qtd', n, 'link', link));
+      return next;
+    end loop;
+  end if;
+end $$;
+revoke execute on function public.orq_msg_devidas(boolean) from public, anon, authenticated;
+
+-- o robô: gera o que está devido (só com a régua ligada) e devolve a fila
+create or replace function public.orq_msg_pegar(p_codigo text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare r jsonb;
+begin
+  if p_codigo is null or not exists(select 1 from public.orq_segredos where nome='carteiro' and valor=p_codigo) then
+    raise exception 'código inválido' using errcode = '42501';
+  end if;
+  if coalesce((public.orq_msg_cfg()->>'ligado')::boolean, false) then
+    insert into public.orq_wa_envios (chave, regra, usuario, fone, texto)
+    select d.chave, d.regra, d.usuario, d.fone, d.texto from public.orq_msg_devidas(false) d
+    on conflict (chave) do nothing;
+  end if;
+  select coalesce(jsonb_agg(jsonb_build_object('chave', chave, 'fone', fone, 'texto', texto) order by criado_em), '[]'::jsonb) into r
+    from (select * from public.orq_wa_envios where status='fila' order by criado_em limit 20) f;
+  return r;
+end $$;
+
+create or replace function public.orq_msg_marcar(p_codigo text, p_chave text, p_ok boolean, p_erro text default null) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if p_codigo is null or not exists(select 1 from public.orq_segredos where nome='carteiro' and valor=p_codigo) then
+    raise exception 'código inválido' using errcode = '42501';
+  end if;
+  update public.orq_wa_envios set status = case when p_ok then 'enviado' else 'erro' end,
+         enviado_em = case when p_ok then now() end, erro = left(p_erro, 500)
+   where chave = p_chave;
+end $$;
+revoke execute on function public.orq_msg_pegar(text), public.orq_msg_marcar(text, text, boolean, text) from public;
+grant execute on function public.orq_msg_pegar(text), public.orq_msg_marcar(text, text, boolean, text) to anon, authenticated;
+
+-- tela do admin: prévia (quem receberia) e histórico
+create or replace function public.orq_msg_painel() returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare x public.orq_x := public.orq_ctx();
+begin
+  if x.nivel is distinct from 'admin' then raise exception 'só a coordenação' using errcode = '42501'; end if;
+  return jsonb_build_object(
+    'agora', (select coalesce(jsonb_agg(to_jsonb(d) - 'fone' || jsonb_build_object('ja', exists(select 1 from public.orq_wa_envios w where w.chave=d.chave))), '[]') from public.orq_msg_devidas(false) d),
+    'exemplo', (select coalesce(jsonb_agg(to_jsonb(d) - 'fone'), '[]') from (select * from public.orq_msg_devidas(true) limit 6) d),
+    'historico', (select coalesce(jsonb_agg(jsonb_build_object('chave',w.chave,'regra',w.regra,'usuario',w.usuario,'status',w.status,'criado_em',w.criado_em,'enviado_em',w.enviado_em,'erro',w.erro,'texto',w.texto) order by w.criado_em desc), '[]')
+                    from (select * from public.orq_wa_envios order by criado_em desc limit 60) w),
+    'robo', (select max(enviado_em) from public.orq_wa_envios));
+end $$;
+revoke execute on function public.orq_msg_painel() from public, anon;
+grant execute on function public.orq_msg_painel() to authenticated;

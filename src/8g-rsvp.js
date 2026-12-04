@@ -53,10 +53,12 @@ function cobrarRsvp(eid){ const e=S.encontros.find(x=>x.id===eid); const s=statu
   save(); toast(`Lembrete enviado para ${s.sem.length} membros.`); }
 /* cartões de status dos próximos encontros (topo da Agenda Orchestra) */
 function statusProximos(encs){
-  const l=encs.filter(e=>TEM_RSVP(e)&&!e.secundario&&(e.dataFim||e.data)>=HOJE_ISO).slice(0,3);
+  const cf=!!V.confirmar; let l=encs.filter(e=>TEM_RSVP(e)&&!e.secundario&&(e.dataFim||e.data)>=HOJE_ISO);
+  l = cf ? l.filter(e=>souConvidado(e)).slice(0,4) : l.slice(0,3);
   if(!l.length) return '';
-  return `<div class="sechead" style="margin-top:4px"><div class="h2">Status dos próximos encontros</div><span class="small muted">confirmação de participação e ausência</span></div>
-  <div class="grid3" style="margin-bottom:18px">${l.map(e=>{ const r=minhaResp(e); const d=new Date(e.data+'T12:00:00');
+  if(V.confirmar && !V.confirmarFeito){ V.confirmarFeito=true; irConfirmar(); }
+  return `<div class="sechead" id="confirmar" style="margin-top:4px;scroll-margin-top:80px"><div class="h2">${cf?'Confirme sua presença nos próximos encontros':'Status dos próximos encontros'}</div><span class="small muted">confirmação de participação e ausência</span></div>
+  <div class="${cf?'':'grid3'}" style="margin-bottom:18px;${cf?'display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));':''}">${l.map(e=>{ const r=minhaResp(e); const d=new Date(e.data+'T12:00:00');
     return `<div class="card pad rsvpcard" onclick="abrirEnc('${e.id}','conf')"><div class="row" style="align-items:flex-start"><div class="datebox ${clsEnc(e)}"><b>${d.getDate()}</b><span>${MES3[d.getMonth()]}</span></div>
       <div class="grow"><div style="font-weight:700;font-size:13.3px">${esc(e.titulo)}</div><div class="tiny muted">${esc(e.local)} · ${esc(e.cidade)}${e.horario?' · '+e.horario:''}</div></div></div>
       <div style="margin-top:10px">${barraRsvp(e)}</div>

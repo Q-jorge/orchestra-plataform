@@ -18,7 +18,7 @@ const NUVEM = {
 };
 const NV = { sb:null, eu:null, srv:new Map(), recusa:{}, desde:null, pronto:false, timer:null, envio:null, enviando:false, estado:'ok', ultimoEnvio:null, hashInicial: location.hash };
 const COL_ARR = ['membros','usuarios','clientes','ops','projetos','prosp','networking','encontros','news','campanhas','eventos','disparos','pecas','sugestoes','importacoes','nps'];
-const COL_OBJ = ['acesso','config','estrutura','tutCoord','migr','paaSync','padroes','alertas'];
+const COL_OBJ = ['acesso','config','estrutura','tutCoord','migr','paaSync','padroes','alertas','mensagens'];
 const LOCAL_SO = ['lido','dispVisto'];               // ficam só neste navegador, por pessoa
 
 /* ---------- JSON canônico (o jsonb do banco reordena as chaves) ---------- */
@@ -216,7 +216,7 @@ async function abrirSessao(){
     if(!NV.eu || !NV.eu.nivel){ return telaAcesso(`<h2>Conta sem acesso</h2><div class="small" style="margin:8px 0 16px">A sua conta (${esc(NV.eu&&NV.eu.email||'')}) ainda não está ligada a um membro da rede, ou o acesso foi desativado. Fale com a coordenação da Orchestra.</div><button class="btn" onclick="sair()">Sair</button>`); }
     const r=await puxar(true); const {st, vazio}=montarEstado(r.linhas);
     S=st; NV.pronto=true; fecharAcesso();
-    V.view=primeiraView(); normalizaTudo(); render(); setTimeout(()=>mostrarPendencias(true),600);
+    V.view=primeiraView(); normalizaTudo(); render(); if(!V.confirmar) setTimeout(()=>mostrarPendencias(true),600);
     if(vazio && NV.eu.nivel==='admin') toast('Base central criada: a rede começa vazia. Cadastre os membros em Expertises (Importar planilha) e convide cada pessoa.', 9000);
     sincronizar();
     clearInterval(NV.timer); NV.timer=setInterval(buscarNovidades, 25000);

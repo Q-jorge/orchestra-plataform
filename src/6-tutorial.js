@@ -45,6 +45,7 @@ function liberado(mod){
   return passosDe(m).some(p=>m.onb[p.id] && p.libera.includes(mod));
 }
 function primeiraView(){
+  if(V.confirmar && !V.confirmarFeito) return 'agenda';   // veio do link da mensagem de confirmação
   if(temTutorial() && !onbCompleto(membro(meuMembro()))) return 'tutorial';
   if(temTutorial() && nivel()==='indicado' && reportesPendentes(meuMembro()).length) return 'meusprojetos';
   if(temTutorial() && bloqueadoMensal(membro(meuMembro()))) return 'mensal';

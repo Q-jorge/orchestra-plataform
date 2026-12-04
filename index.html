@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
+<meta name="app-versao" content="2026-12-04T11:28:18">
 <title>Orchestra</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,650;1,9..144,500&family=Montserrat:wght@300;400;500;600;700&display=swap" rel="stylesheet">
@@ -64,6 +65,10 @@ a{color:var(--teal)}
 .nav .locked{opacity:.38;cursor:not-allowed}
 .nav .locked:hover{background:none;color:inherit}
 .nav .bdg{margin-left:auto;background:#9D95C4;color:#fff;font-size:10.5px;font-weight:700;border-radius:10px;padding:1px 7px}
+.ver-selo{display:block;width:100%;text-align:left;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.06);color:#BFE0CB;border-radius:8px;padding:6px 8px;margin-bottom:12px;font:inherit;font-size:11.5px;cursor:pointer;line-height:1.3}
+.ver-selo small{display:block;color:#9FB0C6;font-size:11px}
+.ver-selo.nova{background:#F2C94C;color:#071728;border-color:transparent;font-weight:700}
+.top .ver-selo{width:auto;display:inline-block;margin:0 6px 0 0;padding:5px 10px}
 .side-foot{padding:12px 18px 18px;font-size:11px;color:#6F819B;border-top:1px solid rgba(255,255,255,.06)}
 /* ---------- topbar ---------- */
 .main{min-width:0;display:flex;flex-direction:column}
@@ -1292,12 +1297,12 @@ function renderSide(){
       ${mb&&!incompleto?(s=>grp('Minha empresa')+(nv==='associado'?`<button class="${V.view==='painel'?'on':''}" onclick="ir('painel')"><span class="lt">◔</span><span>Meu painel</span></button><button class="${V.view==='sugestoes'?'on':''}" onclick="ir('sugestoes')"><span class="lt">💡</span><span>Sugestões do app</span></button>`:'')+`<button class="${V.view==='mensal'?'on':''} ${s==='atrasada'?'alerta':''}" onclick="ir('mensal')"><span class="lt">✎</span><span>Atualização mensal</span><span class="bdg m-${s.replace(' ','')}">${s==='em dia'?'✓':s==='pendente'?'até '+dtc(corteDe(cicloAberto())):s==='atrasada'?'atrasada':'isento'}</span></button>`)(situacaoMensal(mb)):''}
       ${(h=>h?grp('Comunidade')+h:'')(MODULOS.slice(0,5).map(item).join(''))}
       ${(h=>h?grp('Gestão da Orchestra')+h:'')(MODULOS.slice(5).map(item).join(''))}
-      ${nv==='admin'?grp('Administração')+`<button class="${V.view==='tutCoord'?'on':''} tutbtn" onclick="ir('tutCoord')"><span class="lt">★</span><span>Primeiros passos</span><span class="bdg">${TUT_COORD.filter(passoAprovado).length}/${TUT_COORD.length}</span></button><button class="${V.view==='config'?'on':''}" onclick="ir('config')"><span class="lt">${ICON.cog}</span><span>Configuração</span></button><button class="${V.view==='painel'?'on':''}" onclick="ir('painel')"><span class="lt">◔</span><span>Painéis dos associados</span></button><button class="${V.view==='sugestoes'?'on':''}" onclick="ir('sugestoes')"><span class="lt">💡</span><span>Sugestões do app</span>${(n=>n?`<span class="bdg">${n}</span>`:'')(S.sugestoes.filter(x=>x.status==='nova').length)}</button><button class="${V.view==='mensalAdm'?'on':''}" onclick="ir('mensalAdm')"><span class="lt">✎</span><span>Atualização mensal</span>${(n=>n?`<span class="bdg m-atrasada">${n}</span>`:'')(membrosAtivos().filter(m=>situacaoMensal(m)==='atrasada').length)}</button>`:''}
+      ${nv==='admin'?grp('Administração')+`<button class="${V.view==='tutCoord'?'on':''} tutbtn" onclick="ir('tutCoord')"><span class="lt">★</span><span>Primeiros passos</span><span class="bdg">${TUT_COORD.filter(passoAprovado).length}/${TUT_COORD.length}</span></button><button class="${V.view==='config'?'on':''}" onclick="ir('config')"><span class="lt">${ICON.cog}</span><span>Configuração</span></button><button class="${V.view==='mensagens'?'on':''}" onclick="ir('mensagens');carregarMsgPainel()"><span class="lt">✉</span><span>Mensagens automáticas</span>${msgCfg().ligado?'':'<span class="bdg">off</span>'}</button><button class="${V.view==='painel'?'on':''}" onclick="ir('painel')"><span class="lt">◔</span><span>Painéis dos associados</span></button><button class="${V.view==='sugestoes'?'on':''}" onclick="ir('sugestoes')"><span class="lt">💡</span><span>Sugestões do app</span>${(n=>n?`<span class="bdg">${n}</span>`:'')(S.sugestoes.filter(x=>x.status==='nova').length)}</button><button class="${V.view==='mensalAdm'?'on':''}" onclick="ir('mensalAdm')"><span class="lt">✎</span><span>Atualização mensal</span>${(n=>n?`<span class="bdg m-atrasada">${n}</span>`:'')(membrosAtivos().filter(m=>situacaoMensal(m)==='atrasada').length)}</button>`:''}
     </nav>
-    <div class="side-foot">${mb&&!incompleto?`<a href="#" onclick="ir('tutorial');return false" style="color:#B7B0DA">★ Rever os primeiros passos</a><br><br>`:''}Protótipo navegável · dados de exemplo<br><a href="#" onclick="resetar();return false" style="color:#8FA0B8">Restaurar dados iniciais</a></div>`;
+    <div class="side-foot">${seloVersao()}${mb&&!incompleto?`<a href="#" onclick="ir('tutorial');return false" style="color:#B7B0DA">★ Rever os primeiros passos</a><br><br>`:''}Protótipo navegável · dados de exemplo<br><a href="#" onclick="resetar();return false" style="color:#8FA0B8">Restaurar dados iniciais</a></div>`;
 }
 function renderTop(){
-  const mod = MODULOS.find(m=>m.id===V.view) || (V.view==='tutorial'? {lt:'★', nome:'Primeiros passos'} : V.view==='mensal'? {lt:'✎', nome:'Atualização mensal'} : V.view==='mensalAdm'? {lt:'', nome:'Atualização mensal dos membros'} : V.view==='sugestoes'? {lt:'💡', nome:'Sugestões do app'} : V.view==='tutCoord'? {lt:'★', nome:'Primeiros passos da coordenação'} : V.view==='painel'? {lt:'◔', nome:nivel()==='admin'?'Painéis dos associados':'Meu painel'} : {lt:'', nome:'Configuração'});
+  const mod = MODULOS.find(m=>m.id===V.view) || (V.view==='tutorial'? {lt:'★', nome:'Primeiros passos'} : V.view==='mensal'? {lt:'✎', nome:'Atualização mensal'} : V.view==='mensalAdm'? {lt:'', nome:'Atualização mensal dos membros'} : V.view==='sugestoes'? {lt:'💡', nome:'Sugestões do app'} : V.view==='tutCoord'? {lt:'★', nome:'Primeiros passos da coordenação'} : V.view==='painel'? {lt:'◔', nome:nivel()==='admin'?'Painéis dos associados':'Meu painel'} : V.view==='mensagens'? {lt:'✉', nome:'Mensagens automáticas'} : {lt:'', nome:'Configuração'});
   const grupos = ['admin','associado','parceiro','indicado'].map(n=>{
     const us = S.usuarios.filter(u=> n==='admin'? u.admin : !u.admin && membro(u.membro).nivel===n && !membro(u.membro).desligado);
     if(!us.length) return '';
@@ -1309,6 +1314,7 @@ function renderTop(){
     <span class="logo-cor">${LOGO_COR.replace('<img ','<img style="height:40px;width:auto;display:block" ')}</span>
     <div class="grow"><div class="crumb">${V.view==='tutorial'?'Integração':V.view==='mensal'?'Minha empresa':V.view==='tutCoord'?'Administração · implantação':V.view==='sugestoes'?(nivel()==='admin'?'Administração':'Minha empresa'):V.view==='painel'?(nivel()==='admin'?'Administração':'Minha empresa · privado'):V.view==='mensalAdm'?'Administração':mod.lt?'Módulo '+mod.lt:'Administração'}</div><h1>${esc(mod.nome)}</h1></div>
     ${MODO_REAL?chipConta():`<div class="who" title="Entrar como (simulação de perfis)">${avU(S.me,'')}<select onchange="trocarUsuario(this.value)" aria-label="Entrar como">${grupos}</select></div>`}
+    ${VER.nova?seloVersao(true):''}
     ${podeSugerir()?`<button class="btn sm sugbtn" onclick="abrirSugerir()" title="Enviar uma sugestão de melhoria do app">💡 <span class="sugbtxt">Sugerir melhoria</span></button>`:''}
     ${(n=>`<button class="iconbtn pendbtn ${pendenciasDe().some(x=>x.g==='alta')?'alta':''}" onclick="mostrarPendencias()" title="Minhas pendências" aria-label="Pendências">⚑${n?`<span class="dot">${n}</span>`:''}</button>`)(pendenciasDe().length)}
     <button class="iconbtn" onclick="abrirDisparos()" title="Central de disparos (e-mail e WhatsApp)" aria-label="Disparos">${ICON.bell}${nd?`<span class="dot">${nd}</span>`:''}</button>
@@ -1332,11 +1338,11 @@ function render(){
   if(V.view==='mensalAdm' && nivel()!=='admin') V.view = primeiraView();
   if(V.view==='painel' && !podePainel()) V.view = primeiraView();
   if(V.view==='sugestoes' && !podeVerSug()) V.view = primeiraView();
-  if(V.view==='tutCoord' && nivel()!=='admin') V.view = primeiraView();
-  if(!['config','tutorial','mensal','mensalAdm','painel','sugestoes','tutCoord'].includes(V.view) && !(pode(V.view) && liberado(V.view))) V.view = primeiraView();
+  if((V.view==='tutCoord'||V.view==='mensagens') && nivel()!=='admin') V.view = primeiraView();
+  if(!['config','tutorial','mensal','mensalAdm','painel','sugestoes','tutCoord','mensagens'].includes(V.view) && !(pode(V.view) && liberado(V.view))) V.view = primeiraView();
   if(V.view==='config' && nivel()!=='admin') V.view = primeiraView();
   renderSide(); renderTop();
-  const fn = {novidades:vNovidades, agenda:vAgenda, clientes:vClientes, networking:vNetworking, expertises:vExpertises, resultados:vResultados, prospeccao:vProspeccao, campanhas:vCampanhas, eventos:vEventos, contratos:vContratos, projetos:vProjetos, config:vConfig, tutorial:vTutorial, mensal:vMensal, mensalAdm:vMensalAdm, painel:vPainel, minhasprosp:vMinhasProsp, meusprojetos:vMeusProjetos, estrutura:vEstrutura, sugestoes:vSugestoes, tutCoord:vTutCoord}[V.view];
+  const fn = {novidades:vNovidades, agenda:vAgenda, clientes:vClientes, networking:vNetworking, expertises:vExpertises, resultados:vResultados, prospeccao:vProspeccao, campanhas:vCampanhas, eventos:vEventos, contratos:vContratos, projetos:vProjetos, config:vConfig, tutorial:vTutorial, mensal:vMensal, mensalAdm:vMensalAdm, painel:vPainel, minhasprosp:vMinhasProsp, meusprojetos:vMeusProjetos, estrutura:vEstrutura, sugestoes:vSugestoes, tutCoord:vTutCoord, mensagens:vMensagens}[V.view];
   document.getElementById('content').innerHTML = lvlbar() + fn();
   if(V.view==='prospeccao'||V.view==='minhasprosp') ligarDnD();
 }
@@ -2321,6 +2327,7 @@ function liberado(mod){
   return passosDe(m).some(p=>m.onb[p.id] && p.libera.includes(mod));
 }
 function primeiraView(){
+  if(V.confirmar && !V.confirmarFeito) return 'agenda';   // veio do link da mensagem de confirmação
   if(temTutorial() && !onbCompleto(membro(meuMembro()))) return 'tutorial';
   if(temTutorial() && nivel()==='indicado' && reportesPendentes(meuMembro()).length) return 'meusprojetos';
   if(temTutorial() && bloqueadoMensal(membro(meuMembro()))) return 'mensal';
@@ -3368,10 +3375,12 @@ function cobrarRsvp(eid){ const e=S.encontros.find(x=>x.id===eid); const s=statu
   save(); toast(`Lembrete enviado para ${s.sem.length} membros.`); }
 /* cartões de status dos próximos encontros (topo da Agenda Orchestra) */
 function statusProximos(encs){
-  const l=encs.filter(e=>TEM_RSVP(e)&&!e.secundario&&(e.dataFim||e.data)>=HOJE_ISO).slice(0,3);
+  const cf=!!V.confirmar; let l=encs.filter(e=>TEM_RSVP(e)&&!e.secundario&&(e.dataFim||e.data)>=HOJE_ISO);
+  l = cf ? l.filter(e=>souConvidado(e)).slice(0,4) : l.slice(0,3);
   if(!l.length) return '';
-  return `<div class="sechead" style="margin-top:4px"><div class="h2">Status dos próximos encontros</div><span class="small muted">confirmação de participação e ausência</span></div>
-  <div class="grid3" style="margin-bottom:18px">${l.map(e=>{ const r=minhaResp(e); const d=new Date(e.data+'T12:00:00');
+  if(V.confirmar && !V.confirmarFeito){ V.confirmarFeito=true; irConfirmar(); }
+  return `<div class="sechead" id="confirmar" style="margin-top:4px;scroll-margin-top:80px"><div class="h2">${cf?'Confirme sua presença nos próximos encontros':'Status dos próximos encontros'}</div><span class="small muted">confirmação de participação e ausência</span></div>
+  <div class="${cf?'':'grid3'}" style="margin-bottom:18px;${cf?'display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));':''}">${l.map(e=>{ const r=minhaResp(e); const d=new Date(e.data+'T12:00:00');
     return `<div class="card pad rsvpcard" onclick="abrirEnc('${e.id}','conf')"><div class="row" style="align-items:flex-start"><div class="datebox ${clsEnc(e)}"><b>${d.getDate()}</b><span>${MES3[d.getMonth()]}</span></div>
       <div class="grow"><div style="font-weight:700;font-size:13.3px">${esc(e.titulo)}</div><div class="tiny muted">${esc(e.local)} · ${esc(e.cidade)}${e.horario?' · '+e.horario:''}</div></div></div>
       <div style="margin-top:10px">${barraRsvp(e)}</div>
@@ -4543,7 +4552,7 @@ const NUVEM = {
 };
 const NV = { sb:null, eu:null, srv:new Map(), recusa:{}, desde:null, pronto:false, timer:null, envio:null, enviando:false, estado:'ok', ultimoEnvio:null, hashInicial: location.hash };
 const COL_ARR = ['membros','usuarios','clientes','ops','projetos','prosp','networking','encontros','news','campanhas','eventos','disparos','pecas','sugestoes','importacoes','nps'];
-const COL_OBJ = ['acesso','config','estrutura','tutCoord','migr','paaSync','padroes','alertas'];
+const COL_OBJ = ['acesso','config','estrutura','tutCoord','migr','paaSync','padroes','alertas','mensagens'];
 const LOCAL_SO = ['lido','dispVisto'];               // ficam só neste navegador, por pessoa
 
 /* ---------- JSON canônico (o jsonb do banco reordena as chaves) ---------- */
@@ -4741,7 +4750,7 @@ async function abrirSessao(){
     if(!NV.eu || !NV.eu.nivel){ return telaAcesso(`<h2>Conta sem acesso</h2><div class="small" style="margin:8px 0 16px">A sua conta (${esc(NV.eu&&NV.eu.email||'')}) ainda não está ligada a um membro da rede, ou o acesso foi desativado. Fale com a coordenação da Orchestra.</div><button class="btn" onclick="sair()">Sair</button>`); }
     const r=await puxar(true); const {st, vazio}=montarEstado(r.linhas);
     S=st; NV.pronto=true; fecharAcesso();
-    V.view=primeiraView(); normalizaTudo(); render(); setTimeout(()=>mostrarPendencias(true),600);
+    V.view=primeiraView(); normalizaTudo(); render(); if(!V.confirmar) setTimeout(()=>mostrarPendencias(true),600);
     if(vazio && NV.eu.nivel==='admin') toast('Base central criada: a rede começa vazia. Cadastre os membros em Expertises (Importar planilha) e convide cada pessoa.', 9000);
     sincronizar();
     clearInterval(NV.timer); NV.timer=setInterval(buscarNovidades, 25000);
@@ -5394,12 +5403,117 @@ const BI_ORQ = {
 function vBIOrq(){ const D=biDadosOrq(), {a}=areaInd(), ks=Object.keys(BI_ORQ).filter(k=>pode(BI_ORQ[k][1]) && (k!=='indicadores'||a));
   return IndBI.bi({app:'orchestra', escopo:nivel()+':'+S.me, titulo:'BI', sub:'todos os dados da Orchestra que o seu acesso enxerga, ao longo do tempo'+(pode('r_valores')?'':' (sem valores)'), arquivo:'BI-orchestra',
     conjuntos:ks.map(k=>({k, n:k==='indicadores'&&a?'Indicadores mês a mês — '+a.nome:BI_ORQ[k][0], cols:BI_ORQ[k][2].map(c=>({k:c[0],t:c[1],tipo:c[2],tot:!!c[3]})), linhas:D[k]})), aoMudar:render, aviso:toast}); }
+
+/* =====================================================================
+   MENSAGENS AUTOMÁTICAS (Administração) — WhatsApp pelo número do sistema
+   S.mensagens = {ligado, link, conf:{ativo,dias,hora,tipos,texto}, ref:{ativo,dia,hora,qtd,texto}}
+   Quem decide o que sai é o banco (orq_msg_devidas); o robô de WhatsApp pede
+   a fila a cada minuto. Nada sai com a régua desligada.
+   ===================================================================== */
+const MSG_LINK = 'https://orchestra-rede.vercel.app/?ir=confirmar';
+const MSG_INI = () => ({ligado:false, link:MSG_LINK,
+  conf:{ativo:true, dias:[2,0], hora:9, tipos:['vi','hh','pe','rg'],
+    texto:'Olá, {nome}! O encontro *{evento}* é {quando}, {data}, {horario}.\nAinda não temos a sua confirmação. Responda em um clique se vai ou não:\n👉 {link}'},
+  ref:{ativo:true, dia:1, hora:9, qtd:4,
+    texto:'Bom dia, {nome}! Estes são os próximos encontros da Orchestra que ainda aguardam a sua confirmação:\n{lista}\n\nConfirme em um minuto:\n👉 {link}'}});
+const msgCfg = () => { const b=MSG_INI(), c=S.mensagens||{}; return Object.assign(b, c, {conf:Object.assign(b.conf, c.conf||{}), ref:Object.assign(b.ref, c.ref||{})}); };
+const DSEM_L = ['domingo','segunda','terça','quarta','quinta','sexta','sábado'];
+const MSG_REGRA = {conf:'Confirmação do encontro', ref:'Reforço semanal'};
+
+function salvarMsg(f){ const c=msgCfg(); f(c); S.mensagens=c; save(); render(); }
+function vMensagens(){
+  const c=msgCfg(), P=V.msgPainel;
+  const hora=(k)=>`<select class="inp cmp" style="width:auto" onchange="salvarMsg(c=>c.${k}.hora=+this.value)">${[7,8,9,10,11,12,14,16,18].map(h=>`<option value="${h}" ${+c[k].hora===h?'selected':''}>${h}h</option>`).join('')}</select>`;
+  const bloco=(k,tit,quando)=>`<div class="card pad" style="margin-bottom:14px">
+    <div class="row wrap" style="gap:10px"><label class="row small" style="gap:6px"><input type="checkbox" ${c[k].ativo?'checked':''} onchange="salvarMsg(c=>c.${k}.ativo=this.checked)"><b>${tit}</b></label><span class="grow"></span></div>
+    <div class="row wrap small" style="gap:8px;margin-top:8px">${quando}</div>
+    <textarea class="inp" style="min-height:96px;font-size:13px;margin-top:10px" onchange="salvarMsg(c=>c.${k}.texto=this.value)">${esc(c[k].texto)}</textarea></div>`;
+  const pessoa=id=>{ const u=S.usuarios.find(x=>x.id===id)||{}; return esc(u.nome||id); };
+  const st={fila:['na fila','t-gray'], enviado:['enviado','t-green'], erro:['erro','t-red']};
+  return `
+  <div class="card pad" style="margin-bottom:14px;${c.ligado?'':'border-color:var(--brass)'}">
+    <div class="row wrap" style="gap:10px"><div class="grow"><div class="h2">Envio automático pelo WhatsApp</div>
+      <div class="small muted">As mensagens saem sozinhas pelo número do sistema da Qualitin, para os usuários com conta ativa e celular no cadastro da empresa. O link leva direto à confirmação de presença.</div></div>
+      <label class="row" style="gap:8px;font-weight:700"><input type="checkbox" ${c.ligado?'checked':''} onchange="if(!this.checked||confirm('Ligar o envio automático? As mensagens devidas começam a sair pelo WhatsApp.'))salvarMsg(c=>c.ligado=this.checked);else this.checked=false"> ${c.ligado?'<span style="color:var(--green)">Ligado</span>':'Desligado'}</label></div>
+  </div>
+  <div class="note small" style="margin-bottom:12px">Variáveis: {nome} {evento} {data} {horario} {quando} {local} {lista} {link}. Use *texto* para negrito no WhatsApp.</div>
+  ${bloco('conf','1 · Confirmação de cada encontro',`Enviar para quem ainda não respondeu <input class="inp cmp" style="width:80px" value="${esc((c.conf.dias||[]).join(', '))}" onchange="salvarMsg(c=>c.conf.dias=this.value.split(',').map(x=>parseInt(x,10)).filter(x=>x>=0))"> dias antes (0 = no dia, antes de começar), a partir das ${hora('conf')} · em: ${[['vi','Encontro mensal'],['hh','Happy hour'],['pe','Planejamento'],['rg','Regulares e únicos']].map(([t,n])=>`<label style="display:inline-flex;gap:4px"><input type="checkbox" ${(c.conf.tipos||[]).includes(t)?'checked':''} onchange="salvarMsg(c=>{c.conf.tipos=(c.conf.tipos||[]).filter(x=>x!=='${t}');if(this.checked)c.conf.tipos.push('${t}')})">${n}</label>`).join(' ')}`)}
+  ${bloco('ref','2 · Reforço semanal dos próximos encontros',`Toda <select class="inp cmp" style="width:auto" onchange="salvarMsg(c=>c.ref.dia=+this.value)">${[1,2,3,4,5].map(d=>`<option value="${d}" ${+c.ref.dia===d?'selected':''}>${DSEM_L[d]}</option>`).join('')}</select>, a partir das ${hora('ref')}, lista os próximos <input class="inp cmp" style="width:56px" type="number" min="1" max="10" value="${c.ref.qtd}" onchange="salvarMsg(c=>c.ref.qtd=Math.max(1,+this.value||4))"> encontros e manda só para quem tem algum sem resposta`)}
+  <div class="card pad">
+    <div class="row" style="margin-bottom:8px"><div class="h2 grow">Prévia e histórico</div><button class="btn sm" onclick="carregarMsgPainel()">Atualizar</button></div>
+    ${!MODO_REAL?'<div class="empty">Na demonstração não há envio. Na plataforma, aqui aparecem quem receberia agora e o que já saiu.</div>'
+      : !P?'<div class="small muted">Carregando…</div>'
+      : P.erro?`<div class="small" style="color:var(--red)">${esc(P.erro)}</div>`
+      : `<div class="h3" style="margin:4px 0 6px">Devidas agora (${P.agora.length})${c.ligado?'':' · saem quando ligar o envio'}</div>
+        ${P.agora.length?`<div class="tblwrap" style="max-height:300px;overflow:auto"><table class="tb"><thead><tr><th>Pessoa</th><th>Regra</th><th>Mensagem</th></tr></thead><tbody>${P.agora.map(a=>`<tr><td class="small"><b>${esc(a.nome)}</b><div class="tiny muted">${esc(a.empresa||'')}</div></td><td class="small">${MSG_REGRA[a.regra]}${a.ja?'<div class="tiny muted">já enviada</div>':''}</td><td class="small" style="white-space:pre-wrap">${esc(a.texto)}</td></tr>`).join('')}</tbody></table></div>`
+          :`<div class="small muted">Ninguém neste momento (fora do dia ou do horário configurado, ou todos já responderam).</div>${P.exemplo.length?`<div class="tiny muted" style="margin:10px 0 4px">Exemplo de como a mensagem chega, sem considerar o dia e a hora:</div><div class="small" style="white-space:pre-wrap;background:var(--bg2,#f5f3ee);padding:10px;border-radius:8px">${esc(P.exemplo[0].texto)}</div>`:''}`}
+        <div class="h3" style="margin:14px 0 6px">Enviadas (${P.historico.length})</div>
+        ${P.historico.length?P.historico.map(h=>`<div class="tiny" style="padding:3px 0;border-bottom:1px solid var(--line)">${new Date(h.criado_em).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})} · <b>${pessoa(h.usuario)}</b> · ${MSG_REGRA[h.regra]||h.regra} · <span class="pill ${st[h.status]?.[1]||''}">${st[h.status]?.[0]||h.status}</span>${h.erro?` <span style="color:var(--red)">${esc(h.erro)}</span>`:''}</div>`).join(''):'<div class="small muted">Nada enviado ainda.</div>'}`}
+  </div>`;
+}
+async function carregarMsgPainel(){
+  if(!MODO_REAL) return;
+  try{ V.msgPainel=await rpc('orq_msg_painel'); }catch(e){ V.msgPainel={erro:e.message||'Não consegui carregar.'}; }
+  if(V.view==='mensagens') render();
+}
+
+/* ---------- link da mensagem: ?ir=confirmar abre a Agenda na confirmação ---------- */
+const MSG_IR = /[?&]ir=confirmar\b/.test(location.search);
+if(MSG_IR) V.confirmar=true;
+function irConfirmar(){
+  if(!V.confirmar) return;
+  try{ const q=location.search.replace(/([?&])ir=confirmar&?/,'$1').replace(/[?&]$/,''); history.replaceState(null,'',location.pathname+q+location.hash); }catch(_){}
+  setTimeout(()=>{ const el=document.getElementById('confirmar'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'}); },350);
+}
+
+/* =====================================================================
+   VERSÃO — o publicar.sh carimba a data e hora de Brasília no meta app-versao.
+   De 5 em 5 min (e ao voltar para a aba) o app confere se há uma versão mais
+   nova no ar e mostra "Nova versão disponível · Atualizar". Mesmo modelo do
+   Propostas Quattrus.
+   ===================================================================== */
+const VERSAO = (document.querySelector('meta[name="app-versao"]')||{}).content || '';
+const VER = {nova:null, checado:null, erro:false};
+const NOVIDADES = [
+  {d:'2026-12-04', itens:['Mensagens automáticas pelo WhatsApp (Administração): confirmação de cada encontro e reforço semanal dos próximos 4','O link da mensagem abre direto a confirmação de presença','Aviso de nova versão']},
+  {d:'2026-11-18', itens:['Data pulada no padrão cancela o encontro e avisa quem tinha confirmado']},
+  {d:'2026-11-10', itens:['Levar a Agenda Orchestra para a agenda pessoal (Google, Outlook, Apple ou arquivo .ics)']},
+];
+const ehVersao = v => /^\d{4}-\d{2}-\d{2}T/.test(v||'');
+function verTxt(v){ if(!ehVersao(v)) return 'versão local'; const [d,h]=v.split('T'); return dt(d)+' '+h.slice(0,5); }
+function seloVersao(curto){
+  if(VER.nova) return `<button class="ver-selo nova" onclick="modalVersao()">${curto?'↻ Atualizar':'↻ Nova versão disponível · Atualizar'}</button>`;
+  return curto ? '' : `<button class="ver-selo ok" onclick="modalVersao()" title="Ver novidades">✓ Versão atualizada<small>${verTxt(VERSAO)}</small></button>`;
+}
+async function checaVersao(){
+  if(!ehVersao(VERSAO)) return;   // arquivo local ou demonstração montada sem carimbo
+  try{ const t = await (await fetch(location.pathname+'?versao='+Date.now(), {cache:'no-store'})).text();
+    const m = t.match(/name="app-versao" content="([^"]+)"/), nv = m && m[1];
+    VER.checado = new Date(); VER.erro = false; const antes = VER.nova;
+    VER.nova = (ehVersao(nv) && nv > VERSAO) ? nv : null;
+    if(antes !== VER.nova && !document.querySelector('.ovl')) render(); }
+  catch(e){ VER.erro = true; }
+}
+function modalVersao(){
+  const h = VER.checado ? VER.checado.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}) : '—';
+  modal('Versão da plataforma', `
+    ${VER.nova ? `<div class="note small" style="margin-bottom:12px">Há uma versão mais nova no ar (${verTxt(VER.nova)}). Atualize para usar a versão mais recente. O que você já gravou continua salvo.</div>`
+      : `<div class="note teal small" style="margin-bottom:12px">Você está na versão mais recente.</div>`}
+    <div class="small" style="display:flex;justify-content:space-between;padding:4px 0"><span class="muted">Sua versão</span><b>${verTxt(VERSAO)}</b></div>
+    <div class="small" style="display:flex;justify-content:space-between;padding:4px 0"><span class="muted">Verificado às</span><b>${VER.erro?'—':h}</b></div>
+    <div class="h3" style="margin:14px 0 4px">Novidades</div>
+    ${NOVIDADES.map(n=>`<div class="small" style="margin:8px 0 2px"><b>${dt(n.d)}</b></div><ul class="small" style="margin:0 0 6px;padding-left:18px">${n.itens.map(i=>`<li>${esc(i)}</li>`).join('')}</ul>`).join('')}`,
+    `<button class="btn" onclick="checaVersao().then(modalVersao)">Verificar agora</button>${VER.nova?'<button class="btn pri" onclick="location.reload()">↻ Atualizar agora</button>':'<button class="btn pri" onclick="fecharModal()">Fechar</button>'}`);
+}
+setInterval(checaVersao, 5*60*1000);
+addEventListener('focus', ()=>{ if(!VER.checado || Date.now()-VER.checado > 60000) checaVersao(); });
+setTimeout(checaVersao, 3000);
 /* =====================================================================
    INÍCIO
    ===================================================================== */
 try{ const t=localStorage.getItem(LS_KEY+'_tema'); if(t) document.documentElement.dataset.theme=t; }catch(e){}
 if(MODO_REAL) iniciarNuvem();
-else { normalizaProjetos(); render(); setTimeout(()=>mostrarPendencias(true),600); }
+else { normalizaProjetos(); if(V.confirmar) V.view=primeiraView(); render(); if(!V.confirmar) setTimeout(()=>mostrarPendencias(true),600); }
 </script>
 </body>
 </html>
