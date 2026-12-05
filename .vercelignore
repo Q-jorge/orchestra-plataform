@@ -13,4 +13,5 @@ montar.sh
 # o manual dos Primeiros passos sobe junto (o *.pdf acima vale para o resto)
 !manual/
 !manual/Manual-Primeiros-passos-Orchestra.pdf
+!manual/Manual-Coordenacao-Orchestra.pdf
 docs/

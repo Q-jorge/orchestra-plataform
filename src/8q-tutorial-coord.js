@@ -109,6 +109,10 @@ const passoAprovado = p => (S.tutCoord.checks[p.id]||[]).some(c=>c.resultado==='
 const passoAtual = () => TUT_COORD.find(p=>!passoAprovado(p));
 function tarefaOk(t){ if(t.manual) return okDet(S.tutCoord.flags[t.id], S.tutCoord.flags[t.id]?`marcado em ${dt(S.tutCoord.flags[t.id])}`:(t.fora?'feito fora do app: marque quando estiver pronto':'marque quando estiver conferido')); try{ return t.auto(); }catch(e){ return okDet(false,'—'); } }
 const tarefasAbertas = p => p.tarefas.filter(t=>!tarefaOk(t).ok);
+/* manual em PDF (docs/manual_coord.py): uma página por passo; o mapa vem do gerador */
+const DOC_MANUAL_COORD = 'manual/Manual-Coordenacao-Orchestra.pdf';
+const MANUAL_COORD_PAG = {base:3, associados:4, calendario:5, noticias:6, carteira:7, oportunidades:8, prospeccao:9, projetos:10, mensal:11, estrutura:12, parceiros:13, campanhas:14, resultados:15};
+function abrirManualCoord(pid){ const p=pid&&MANUAL_COORD_PAG[pid]; window.open(DOC_MANUAL_COORD+(p?'#page='+p:''),'_blank','noopener'); }
 function vTutCoord(){
   normalizaTutCoord();
   const feitos=TUT_COORD.filter(passoAprovado).length, total=TUT_COORD.length, atual=passoAtual();
@@ -119,7 +123,7 @@ function vTutCoord(){
       <div class="tsh" onclick="V.tcAberto=${ab?'null':`'${p.id}'`};render()"><span class="tnum">${ok?'✓':i+1}</span><div class="grow"><div class="h3">${esc(p.nome)}</div>
         <div class="tiny muted">${p.semana} · ${dt(p.ini)} a ${dt(p.fim)} · ${ok?`aprovado no check de ${dt(chk.find(c=>c.resultado==='aprovado').data)}`:cur?`passo atual · ${p.tarefas.length-abertas.length} de ${p.tarefas.length} tarefas · check em ${dt(p.fim)}${atras?' <b style="color:var(--red)">(atrasado)</b>':''}`:'abre depois do check do passo anterior'}</div></div>
         <span class="muted small">${ab?'▴':'▾'}</span></div>
-      ${ab?`<div class="tsb"><div class="small" style="color:var(--ink2);margin-bottom:10px">${esc(p.objetivo)}</div>
+      ${ab?`<div class="tsb"><div class="row" style="gap:10px;align-items:flex-start;margin-bottom:10px"><div class="small grow" style="color:var(--ink2)">${esc(p.objetivo)}</div><button class="btn ghost sm" title="Abre o manual da coordenação na página deste passo" onclick="event.stopPropagation();abrirManualCoord('${p.id}')">📘 Instrução completa</button></div>
         <div class="tclist">${p.tarefas.map(t=>{ const r=tarefaOk(t);
           return `<div class="tcitem ${r.ok?'ok':''}"><span class="tcck">${t.manual?`<input type="checkbox" ${r.ok?'checked':''} onchange="marcarTarefaCoord('${t.id}',this.checked)" title="Marcar">`:(r.ok?'✓':'○')}</span>
             <div class="grow"><div class="small"><b>${esc(t.nome)}</b> ${t.manual?'<span class="tag t-gray">manual</span>':'<span class="tag t-teal">automático</span>'}</div><div class="tiny muted">${esc(r.det||'')}</div>
@@ -134,7 +138,7 @@ function vTutCoord(){
       <div class="grow"><div class="tiny" style="letter-spacing:.12em;text-transform:uppercase;opacity:.75">Primeiros passos · Coordenação</div>
         <div style="font-size:21px;font-weight:700;margin:2px 0 4px">${atual?`Agora: ${esc(atual.nome)}`:'Implantação concluída'}</div>
         <div class="small" style="opacity:.85">${atual?`${atual.semana}. Um passo por semana, aprovado no check de 45 minutos de sexta. O próximo check é em <b>${dt(atual.fim)}</b>.`:'Todos os passos aprovados. Em fevereiro, a rede fecha o primeiro ciclo completo sozinha.'}</div></div></div>
-      <div class="small" style="margin-top:12px;opacity:.85">Pauta fixa do check: demonstração do passo (15 min) · pendências do anterior (10) · decisões (10) · próximo passo (10).</div></div>
+      <div class="small" style="margin-top:12px;opacity:.85"><button class="btn sm" style="float:right;margin-left:10px" onclick="abrirManualCoord()">📘 Manual da coordenação</button>Pauta fixa do check: demonstração do passo (15 min) · pendências do anterior (10) · decisões (10) · próximo passo (10).</div></div>
     ${TUT_COORD.map(card).join('')}</div>`;
 }
 function marcarTarefaCoord(id,v){ if(v) S.tutCoord.flags[id]=HOJE_ISO; else delete S.tutCoord.flags[id]; save(); render(); }
