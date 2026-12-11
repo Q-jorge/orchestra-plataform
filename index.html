@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
-<meta name="app-versao" content="2026-12-08T01:00:15">
+<meta name="app-versao" content="%%VERSAO%%">
 <title>Orchestra</title>
 <meta name="description" content="Plataforma da rede Orchestra: agenda, oportunidades e projetos dos membros.">
 <meta property="og:type" content="website">
@@ -1517,7 +1517,7 @@ function vAgenda(){
   const comprs = encs.filter(e=>e.secundario && e.data>=HOJE_ISO).slice(0,8);
   const row = e => { const d=new Date(e.data+'T12:00:00');
     return `<div class="evrow" onclick="abrirEnc('${e.id}')"><div class="datebox ${clsEnc(e)}"><b>${d.getDate()}</b><span>${MES3[d.getMonth()]}</span></div>
-      <div class="grow"><div style="font-weight:700;font-size:13.3px">${esc(e.titulo)}</div><div class="small muted">${esc(e.local)} · ${esc(e.cidade)}${e.horario?' · '+e.horario:''}${e.dataFim?' · 1,5 dia':''}</div>${TEM_RSVP(e)&&(e.dataFim||e.data)>=HOJE_ISO?`<div class="rsvpmini">${(s=>`<span class="c-v">✓ ${s.vou.length}</span><span class="c-n">✗ ${s.nao.length}</span><span class="c-s">? ${s.sem.length}</span>`)(statusRsvp(e))}${botoesRsvp(e)}</div>`:''}</div>
+      <div class="grow"><div style="font-weight:700;font-size:13.3px">${esc(e.titulo)}</div><div class="small muted">${esc(e.local)} · ${esc(e.cidade)}${e.horario?' · '+e.horario:''}${e.dataFim?' · 1,5 dia':''}${linkOk(e.link)?` · <a href="${esc(e.link)}" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="Entrar na reunião">🔗 link</a>`:''}</div>${TEM_RSVP(e)&&(e.dataFim||e.data)>=HOJE_ISO?`<div class="rsvpmini">${(s=>`<span class="c-v">✓ ${s.vou.length}</span><span class="c-n">✗ ${s.nao.length}</span><span class="c-s">? ${s.sem.length}</span>`)(statusRsvp(e))}${botoesRsvp(e)}</div>`:''}</div>
       <span class="tag ${TIPO_ENC[e.tipo].tag}">${TIPO_ENC[e.tipo].curto}</span></div>`; };
   return `
   ${cardsPadroes()}
@@ -1545,7 +1545,28 @@ function abrirEnc(id, aba){
   if(e.tipo==='rg') return abrirRegular(e);
   return abrirVirtual(e);
 }
-function cabEnc(e){ const unico=e.padrao&&(padrao(e.padrao)||{}).freq==='unica'; return `<div class="row wrap" style="margin-bottom:14px"><span class="tag ${clsEnc(e)}" style="color:#fff">${unico?'Evento único':TIPO_ENC[e.tipo].nome}</span><span class="small"><b>${dt(e.data)}</b>${e.dataFim?' a '+dt(e.dataFim):''}${e.horario?' · '+e.horario:''}</span><span class="small muted">${esc(e.local)} · ${esc(e.cidade)}</span><span class="small muted" style="margin-left:auto">${e.tipo==='rg'?(e.publico==='associados'?'Somente associados':'Associados, parceiros e indicados'):TIPO_ENC[e.tipo].quem}</span></div>`; }
+function cabEnc(e){ const unico=e.padrao&&(padrao(e.padrao)||{}).freq==='unica'; return `<div class="row wrap" style="margin-bottom:14px"><span class="tag ${clsEnc(e)}" style="color:#fff">${unico?'Evento único':TIPO_ENC[e.tipo].nome}</span><span class="small"><b>${dt(e.data)}</b>${e.dataFim?' a '+dt(e.dataFim):''}${e.horario?' · '+e.horario:''}</span><span class="small muted">${esc(e.local)} · ${esc(e.cidade)}</span><span class="small muted" style="margin-left:auto">${e.tipo==='rg'?(e.publico==='associados'?'Somente associados':'Associados, parceiros e indicados'):TIPO_ENC[e.tipo].quem}</span></div>${blocoLinkEnc(e)}`; }
+/* ---------- link da reunião: fixo no padrão (Agenda › ⚙ Padrões) ou próprio do encontro ---------- */
+const linkOk = u => /^https:\/\/[^\s"'<>]+$/i.test(String(u||'').trim());
+function blocoLinkEnc(e){
+  const adm=nivel()==='admin', ok=linkOk(e.link);
+  if(!ok && !adm) return '';
+  return `<div class="row wrap" style="gap:8px;margin:-6px 0 14px">${ok?`<a class="btn pri sm" href="${esc(e.link)}" target="_blank" rel="noopener">🔗 Entrar na reunião</a><span class="tiny muted" style="word-break:break-all">${esc(e.link)}</span>`:'<span class="tiny muted">Sem link de reunião.</span>'}${adm?`<button class="btn ghost sm" onclick="editarLinkEnc('${e.id}')">${ok?'Trocar o link':'+ Link da reunião'}</button>`:''}</div>`;
+}
+function editarLinkEnc(id){
+  const e=S.encontros.find(x=>x.id===id), p=e.padrao&&padrao(e.padrao);
+  modal('Link da reunião', `<div class="small muted" style="margin-bottom:10px">${esc(e.titulo)} · ${dt(e.data)}</div>
+    <label class="fl">Link deste encontro</label><input class="inp" id="lk_u" type="url" placeholder="https://meet.google.com/…" value="${esc(e.link||'')}">
+    <div class="tiny muted" style="margin-top:8px">${p?(p.link?`O padrão <b>${esc(p.nome)}</b> usa o link fixo ${esc(p.link)}. Um link aqui vale só para esta data.`:`Para usar o mesmo link em todas as datas, ponha o link fixo no padrão <b>${esc(p.nome)}</b> (Agenda › ⚙ Padrões).`):'Encontro avulso: o link vale só para esta data.'}</div>`,
+    `${p&&e.linkProprio?`<button class="btn" style="margin-right:auto" onclick="salvarLinkEnc('${id}',true)">Voltar ao link do padrão</button>`:''}<button class="btn" onclick="fecharModal();abrirEnc('${id}')">Cancelar</button><button class="btn pri" onclick="salvarLinkEnc('${id}')">Salvar</button>`);
+}
+function salvarLinkEnc(id, doPadrao){
+  const e=S.encontros.find(x=>x.id===id), p=e.padrao&&padrao(e.padrao), u=doPadrao?'':val('lk_u').trim();
+  if(u && !linkOk(u)) return toast('O link precisa começar com https://');
+  if(doPadrao || (!u && p)){ delete e.linkProprio; if(p&&p.link) e.link=p.link; else delete e.link; }
+  else { if(u) e.link=u; else delete e.link; if(p) e.linkProprio=true; }
+  save(); fecharModal(); render(); abrirEnc(id); toast(e.link?'Link da reunião salvo.':'Link removido.');
+}
 function abrirEventoAgenda(vid){
   const v=S.eventos.find(x=>x.id===vid); const fim=v.etapaAtual>=v.timeline.length; const prox=v.timeline[v.etapaAtual];
   modal(esc(v.nome), `<div class="row wrap" style="margin-bottom:14px"><span class="tag t-plum">Evento Orchestra</span><span class="small"><b>${dt(v.data)}</b></span><span class="small muted">${esc(v.local)}</span><span class="small muted" style="margin-left:auto">responsável ${esc(membro(v.dono).empresa)}</span></div>
@@ -1665,10 +1686,11 @@ function novoEnc(){
   modal('Novo encontro', `<div class="fgrid"><div><label class="fl">Tipo</label><select class="inp" id="ne_k">${Object.entries(TIPO_ENC).filter(([k])=>['pe','hh','vi'].includes(k)).map(([k,t])=>`<option value="${k}">${t.nome}</option>`).join('')}</select></div>
     <div class="full tiny muted">Cria uma data avulsa. Para algo que se repete, use <a href="#" onclick="gerenciarPadroes();return false">Padrões e eventos regulares</a>.</div>
     <div><label class="fl">Data</label><input class="inp" type="date" id="ne_d" value="${HOJE_ISO}"></div>
-    <div><label class="fl">Local</label><input class="inp" id="ne_l"></div><div><label class="fl">Cidade</label><input class="inp" id="ne_c"></div></div>`,
+    <div><label class="fl">Local</label><input class="inp" id="ne_l"></div><div><label class="fl">Cidade</label><input class="inp" id="ne_c"></div>
+    <div class="full"><label class="fl">Link da reunião <span class="muted">(opcional)</span></label><input class="inp" id="ne_lk" type="url" placeholder="https://meet.google.com/…"></div></div>`,
     `<button class="btn" onclick="fecharModal()">Cancelar</button><button class="btn" onclick="editarPadrao(null,'unica')" title="Reunião de uma só data, com pauta, registro e confirmações">Evento único</button><button class="btn pri" onclick="salvarEnc()">Criar</button>`);
 }
-function salvarEnc(){ const k=val('ne_k'), d=val('ne_d'); const base={id:uid('e'),tipo:k,data:d,local:val('ne_l')||'A definir',cidade:val('ne_c')||'—',modo:'presencial'};
+function salvarEnc(){ const k=val('ne_k'), d=val('ne_d'); const base={id:uid('e'),tipo:k,data:d,local:val('ne_l')||'A definir',cidade:val('ne_c')||'—',modo:'presencial'}; const lk=val('ne_lk').trim(); if(lk && !linkOk(lk)) return toast('O link precisa começar com https://'); if(lk) base.link=lk;
   if(k==='pe') Object.assign(base,{titulo:'Planejamento Estratégico '+d.slice(0,4),dataFim:addDias(d,1),etapa:'coleta',temas:[],homologacao:null});
   if(k==='hh') Object.assign(base,{titulo:'Happy hour '+(base.cidade||''),pautaLivre:'Pauta livre.',confirmados:[]});
   if(k==='vi') Object.assign(base,{titulo:'Encontro mensal — '+MESES[+d.slice(5,7)-1],horario:'9h–12h',b4:'m1',c1:'m1',c1tema:'',presenca:[],avaliacoes:[],notas:{}});
@@ -5063,6 +5085,7 @@ function montarEnc(p, d, i, velho){
   let local = alt ? (p.localAlt||p.local) : p.local;
   if(velho && velho.cidade===cidade && velho.local && velho.local!=='A definir' && (!local || local==='A definir')) local=velho.local;   // mantém o local já combinado
   const e = Object.assign(velho||{id:uid('e'), rsvp:{}, rsvpP:{}}, {tipo:p.tipo, padrao:p.id, data:d, horario:p.horario||'', local:local||'A definir', cidade:cidade||'—', modo:alt?(p.modoAlt||'presencial'):p.modo});
+  if(!e.linkProprio){ if(p.link) e.link=p.link; else delete e.link; }   // link fixo do padrão (o encontro pode ter um próprio)
   if(p.tipo==='vi'){ e.titulo=p.nome+' — '+MESES[m-1];
     if(!velho){ const r=rodizioAssoc(); const k=S.encontros.filter(x=>x.tipo==='vi'&&x.data<d).length+i; Object.assign(e,{b4:r.length?r[k%r.length].id:null, c1:r.length?r[(k+3)%r.length].id:null, c1tema:'', presenca:[], avaliacoes:[], notas:{}}); } }
   if(p.tipo==='hh'){ e.titulo=p.nome+((p.cidades||[]).length>1?' '+siglaCid(cidade):''); if(!velho) Object.assign(e,{pautaLivre:p.pautaLivre||'Pauta livre.', confirmados:[]}); }
@@ -5159,6 +5182,7 @@ function lerPadrao(){
   if(g('pd_dias')) PD.dias=Math.max(1,+val('pd_dias')||1);
   if(g('pd_cs')) PD.cidades=val('pd_cs').split(',').map(x=>x.trim()).filter(Boolean);
   if(g('pd_pub')) PD.publico=val('pd_pub');
+  if(g('pd_lk')) PD.link=val('pd_lk').trim();
   if(g('pd_itens')){ const ls=[...document.querySelectorAll('#pd_itens .pd_row')].map(r=>({t:r.querySelector('.pd_pi').value.replace(/\s*\n\s*/g,' ').trim(), m:+r.querySelector('.pd_pm').value||0})).filter(x=>x.t); PD.pauta=ls.map(x=>x.t).join('\n'); PD.pautaMin=ls.map(x=>x.m); }
   if(g('pd_pl')) PD.pautaLivre=val('pd_pl');
   if(g('pd_la')) Object.assign(PD,{localAlt:val('pd_la'), cidadeAlt:val('pd_ca'), modoAlt:val('pd_ma')});
@@ -5196,6 +5220,7 @@ function desenharPadrao(){
     ${p.tipo==='rg'?`<div><label class="fl">Quem participa</label>${sel('pd_pub',[['associados','Somente associados'],['todos','Associados, parceiros e indicados']],p.publico)}</div>`:'<div></div>'}
     <div><label class="fl">Local</label><input class="inp" id="pd_l" value="${esc(p.local||'')}"></div>
     <div><label class="fl">Cidade</label><input class="inp" id="pd_c" value="${esc(p.cidade||'')}"></div>
+    <div class="full"><label class="fl">Link fixo da reunião <span class="muted">(Meet, Teams, Zoom… vale para todas as datas deste padrão; vazio = sem link)</span></label><input class="inp" id="pd_lk" type="url" placeholder="https://meet.google.com/…" value="${esc(p.link||'')}"></div>
     ${p.tipo==='hh'||(p.tipo==='rg'&&!unica)?`<div class="full"><label class="fl">Alternar entre cidades <span class="muted">(separadas por vírgula; vazio = sempre a mesma)</span></label><input class="inp" id="pd_cs" value="${esc((p.cidades||[]).join(', '))}"></div>`:''}
     ${porMes?`<div class="full"><label class="fl">Meses com outro formato <span class="muted">(ex.: presencial ou híbrido)</span></label><div class="pdmeses">${chk('pd_ma',p.mesesAlt)}</div></div>
     <div><label class="fl">Formato nesses meses</label>${sel('pd_ma',[['híbrido','híbrido'],['presencial','presencial'],['virtual','virtual']],p.modoAlt||'híbrido')}</div><div></div>
@@ -5222,8 +5247,11 @@ function salvarPadrao(aplicar){
   if(p.freq==='meses' && !p.meses.length) return toast('Escolha pelo menos um mês.');
   if(p.freq==='unica' && !p.data) return toast('Escolha a data do evento.');
   if(p.freq==='unica' && p.data<HOJE_ISO) return toast('Escolha uma data futura.');
+  if(p.link && !linkOk(p.link)) return toast('O link precisa começar com https://');
   normalizaPadroes();
   if(!p.id){ p.id=uid('p'); S.padroes.push(p); } else S.padroes[S.padroes.findIndex(x=>x.id===p.id)]=p;
+  // o link fixo vale já para as datas marcadas, mesmo sem "Aplicar"
+  S.encontros.filter(e=>e.padrao===p.id && (e.dataFim||e.data)>=HOJE_ISO && !e.linkProprio && (e.link||'')!==(p.link||'')).forEach(e=>{ if(p.link) e.link=p.link; else delete e.link; });
   let r=null; if(aplicar) r=aplicarPadrao(p.id);
   save(); render(); gerenciarPadroes(); if(r&&r.avisos.length) return mostrarAvisosTroca(r.avisos);
   toast(`<div>✓</div><div><b>${esc(p.nome)}</b> salvo.${r?'<br>'+resumoAplicar(r)+'.':' As datas da agenda não mudaram; use "Aplicar" quando quiser.'}</div>`,6000);

@@ -79,6 +79,7 @@ function montarEnc(p, d, i, velho){
   let local = alt ? (p.localAlt||p.local) : p.local;
   if(velho && velho.cidade===cidade && velho.local && velho.local!=='A definir' && (!local || local==='A definir')) local=velho.local;   // mantém o local já combinado
   const e = Object.assign(velho||{id:uid('e'), rsvp:{}, rsvpP:{}}, {tipo:p.tipo, padrao:p.id, data:d, horario:p.horario||'', local:local||'A definir', cidade:cidade||'—', modo:alt?(p.modoAlt||'presencial'):p.modo});
+  if(!e.linkProprio){ if(p.link) e.link=p.link; else delete e.link; }   // link fixo do padrão (o encontro pode ter um próprio)
   if(p.tipo==='vi'){ e.titulo=p.nome+' — '+MESES[m-1];
     if(!velho){ const r=rodizioAssoc(); const k=S.encontros.filter(x=>x.tipo==='vi'&&x.data<d).length+i; Object.assign(e,{b4:r.length?r[k%r.length].id:null, c1:r.length?r[(k+3)%r.length].id:null, c1tema:'', presenca:[], avaliacoes:[], notas:{}}); } }
   if(p.tipo==='hh'){ e.titulo=p.nome+((p.cidades||[]).length>1?' '+siglaCid(cidade):''); if(!velho) Object.assign(e,{pautaLivre:p.pautaLivre||'Pauta livre.', confirmados:[]}); }
@@ -175,6 +176,7 @@ function lerPadrao(){
   if(g('pd_dias')) PD.dias=Math.max(1,+val('pd_dias')||1);
   if(g('pd_cs')) PD.cidades=val('pd_cs').split(',').map(x=>x.trim()).filter(Boolean);
   if(g('pd_pub')) PD.publico=val('pd_pub');
+  if(g('pd_lk')) PD.link=val('pd_lk').trim();
   if(g('pd_itens')){ const ls=[...document.querySelectorAll('#pd_itens .pd_row')].map(r=>({t:r.querySelector('.pd_pi').value.replace(/\s*\n\s*/g,' ').trim(), m:+r.querySelector('.pd_pm').value||0})).filter(x=>x.t); PD.pauta=ls.map(x=>x.t).join('\n'); PD.pautaMin=ls.map(x=>x.m); }
   if(g('pd_pl')) PD.pautaLivre=val('pd_pl');
   if(g('pd_la')) Object.assign(PD,{localAlt:val('pd_la'), cidadeAlt:val('pd_ca'), modoAlt:val('pd_ma')});
@@ -212,6 +214,7 @@ function desenharPadrao(){
     ${p.tipo==='rg'?`<div><label class="fl">Quem participa</label>${sel('pd_pub',[['associados','Somente associados'],['todos','Associados, parceiros e indicados']],p.publico)}</div>`:'<div></div>'}
     <div><label class="fl">Local</label><input class="inp" id="pd_l" value="${esc(p.local||'')}"></div>
     <div><label class="fl">Cidade</label><input class="inp" id="pd_c" value="${esc(p.cidade||'')}"></div>
+    <div class="full"><label class="fl">Link fixo da reunião <span class="muted">(Meet, Teams, Zoom… vale para todas as datas deste padrão; vazio = sem link)</span></label><input class="inp" id="pd_lk" type="url" placeholder="https://meet.google.com/…" value="${esc(p.link||'')}"></div>
     ${p.tipo==='hh'||(p.tipo==='rg'&&!unica)?`<div class="full"><label class="fl">Alternar entre cidades <span class="muted">(separadas por vírgula; vazio = sempre a mesma)</span></label><input class="inp" id="pd_cs" value="${esc((p.cidades||[]).join(', '))}"></div>`:''}
     ${porMes?`<div class="full"><label class="fl">Meses com outro formato <span class="muted">(ex.: presencial ou híbrido)</span></label><div class="pdmeses">${chk('pd_ma',p.mesesAlt)}</div></div>
     <div><label class="fl">Formato nesses meses</label>${sel('pd_ma',[['híbrido','híbrido'],['presencial','presencial'],['virtual','virtual']],p.modoAlt||'híbrido')}</div><div></div>
@@ -238,8 +241,11 @@ function salvarPadrao(aplicar){
   if(p.freq==='meses' && !p.meses.length) return toast('Escolha pelo menos um mês.');
   if(p.freq==='unica' && !p.data) return toast('Escolha a data do evento.');
   if(p.freq==='unica' && p.data<HOJE_ISO) return toast('Escolha uma data futura.');
+  if(p.link && !linkOk(p.link)) return toast('O link precisa começar com https://');
   normalizaPadroes();
   if(!p.id){ p.id=uid('p'); S.padroes.push(p); } else S.padroes[S.padroes.findIndex(x=>x.id===p.id)]=p;
+  // o link fixo vale já para as datas marcadas, mesmo sem "Aplicar"
+  S.encontros.filter(e=>e.padrao===p.id && (e.dataFim||e.data)>=HOJE_ISO && !e.linkProprio && (e.link||'')!==(p.link||'')).forEach(e=>{ if(p.link) e.link=p.link; else delete e.link; });
   let r=null; if(aplicar) r=aplicarPadrao(p.id);
   save(); render(); gerenciarPadroes(); if(r&&r.avisos.length) return mostrarAvisosTroca(r.avisos);
   toast(`<div>✓</div><div><b>${esc(p.nome)}</b> salvo.${r?'<br>'+resumoAplicar(r)+'.':' As datas da agenda não mudaram; use "Aplicar" quando quiser.'}</div>`,6000);
