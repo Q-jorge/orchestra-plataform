@@ -376,7 +376,8 @@ begin
   if x.nivel is null then return null; end if;
   select coalesce(jsonb_agg(v), '[]'::jsonb) into r from (
     select jsonb_build_object('id', 'e-'||i.id, 'tipo', i.dados->>'tipo', 'data', i.dados->>'data', 'dataFim', i.dados->>'dataFim',
-             'titulo', i.dados->>'titulo', 'horario', i.dados->>'horario', 'local', i.dados->>'local', 'cidade', i.dados->>'cidade') v
+             'titulo', i.dados->>'titulo', 'horario', i.dados->>'horario', 'local', i.dados->>'local', 'cidade', i.dados->>'cidade',
+             'link', case when i.dados->>'link' ~ '^https://\S+$' then i.dados->>'link' end) v
       from public.orq_itens i
      where i.colecao = 'encontros' and not i.apagado and coalesce(i.dados->>'dataFim', i.dados->>'data') >= desde
        and public.orq_le(i.colecao, i.id, i.dados, x)
@@ -468,7 +469,7 @@ declare
   link text := coalesce(cfg->>'link', 'https://orchestra-rede.vercel.app/?ir=confirmar');
   sem text[] := array['dom','seg','ter','qua','qui','sex','sáb'];
   rc jsonb := coalesce(cfg->'conf', '{}'); rr jsonb := coalesce(cfg->'ref', '{}');
-  e record; p record; d int; ini numeric; m text[]; lista text; n int;
+  e record; p record; d int; ini numeric; m text[]; lista text; n int; sala text;
 begin
   -- pessoas que podem receber: usuário (admin inclusive) de empresa ativa, com conta ativa e celular (o da conta; senão o do contato com o mesmo nome)
   create temp table if not exists _orq_pess (usuario text, nome text, membro text, nivel text, empresa text, fone text) on commit drop;
@@ -501,6 +502,8 @@ begin
       m := regexp_match(coalesce(e.dados->>'horario',''), '(\d{1,2})h(\d{2})?');
       ini := case when m is null then null else m[1]::numeric + coalesce(m[2]::numeric,0)/60 end;
       if d = 0 and ini is not null and h >= ini and not p_ignorar_hora then continue; end if;   -- já começou
+      -- link da reunião (fixo do padrão ou do encontro): vai em {reuniao}; se o texto não usa a variável, entra numa linha no fim
+      sala := case when e.dados->>'link' ~ '^https://\S+$' then e.dados->>'link' end;
       for p in select * from _orq_pess x
                 where not (coalesce(e.dados->'rsvpP','{}'::jsonb) ? x.usuario)
                   and (x.nivel = 'associado' or not (e.dados->>'tipo' = 'pe' or (e.dados->>'tipo' = 'rg' and coalesce(e.dados->>'publico','') = 'associados'))) loop
@@ -510,7 +513,10 @@ begin
                  'horario', coalesce(nullif(e.dados->>'horario',''),'horário a confirmar'),
                  'quando', case d when 0 then 'hoje' when 1 then 'amanhã' else 'em '||d||' dias' end,
                  'local', concat_ws(' · ', nullif(nullif(e.dados->>'local',''),'A definir'), nullif(nullif(nullif(e.dados->>'cidade',''),'Virtual'),'—')),
-                 'link', link));
+                 'link', link, 'reuniao', coalesce(sala,'')));
+        if sala is not null and position('{reuniao}' in coalesce(rc->>'texto','')) = 0 then
+          texto := texto || E'\n🎥 Link da reunião: ' || sala;
+        end if;
         return next;
       end loop;
     end loop;
@@ -521,7 +527,8 @@ begin
     n := coalesce((rr->>'qtd')::int, 4);
     for p in select * from _orq_pess loop
       select string_agg('• '||to_char((x.dados->>'data')::date,'DD/MM')||' ('||sem[extract(dow from (x.dados->>'data')::date)::int+1]||') · '||(x.dados->>'titulo')
-                        ||coalesce(' · '||nullif(x.dados->>'horario',''),''), E'\n' order by x.dados->>'data')
+                        ||coalesce(' · '||nullif(x.dados->>'horario',''),'')
+                        ||case when x.dados->>'link' ~ '^https://\S+$' then E'\n   🎥 '||(x.dados->>'link') else '' end, E'\n' order by x.dados->>'data')
         into lista
         from (select i.dados from public.orq_itens i
                where i.colecao='encontros' and not i.apagado and i.dados->>'tipo' in ('vi','hh','pe','rg')

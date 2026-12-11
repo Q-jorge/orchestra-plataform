@@ -42,7 +42,8 @@ function evento(ev, agora) {
   if (!DATA.test(ev.data || '')) return [];
   const f = faixa(ev);
   const fim = DATA.test(ev.dataFim || '') ? ev.dataFim : ev.data;
-  const local = [ev.local, ev.cidade].filter(x => x && !['A definir', '—', 'Virtual'].includes(x)).join(' · ');
+  const sala = /^https:\/\/\S+$/.test(ev.link || '') ? ev.link : '';
+  const local = [ev.local, ev.cidade].filter(x => x && !['A definir', '—', 'Virtual'].includes(x)).join(' · ') || sala;
   const nota = ev.tipo === 'pr' ? 'Compromisso de prospecção.'
     : `Evento oficial da Orchestra.${!f && ev.horario ? ' Horário: ' + ev.horario + '.' : ''}`;
   return [
@@ -54,8 +55,8 @@ function evento(ev, agora) {
       : [`DTSTART;VALUE=DATE:${compacta(ev.data)}`, `DTEND;VALUE=DATE:${compacta(diaSeguinte(fim))}`]),
     `SUMMARY:${txt(ev.titulo)}`,
     ...(local ? [`LOCATION:${txt(local)}`] : []),
-    `DESCRIPTION:${txt(nota + '\nDetalhes e confirmação de presença: ' + SITE)}`,
-    `URL:${SITE}`,
+    `DESCRIPTION:${txt(nota + (sala ? '\nLink da reunião: ' + sala : '') + '\nDetalhes e confirmação de presença: ' + SITE)}`,
+    `URL:${sala || SITE}`,
     'END:VEVENT',
   ];
 }
