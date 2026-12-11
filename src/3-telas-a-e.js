@@ -314,7 +314,20 @@ const linkOk = u => /^https:\/\/[^\s"'<>]+$/i.test(String(u||'').trim());
 function blocoLinkEnc(e){
   const adm=nivel()==='admin', ok=linkOk(e.link);
   if(!ok && !adm) return '';
-  return `<div class="row wrap" style="gap:8px;margin:-6px 0 14px">${ok?`<a class="btn pri sm" href="${esc(e.link)}" target="_blank" rel="noopener">🔗 Entrar na reunião</a><span class="tiny muted" style="word-break:break-all">${esc(e.link)}</span>`:'<span class="tiny muted">Sem link de reunião.</span>'}${adm?`<button class="btn ghost sm" onclick="editarLinkEnc('${e.id}')">${ok?'Trocar o link':'+ Link da reunião'}</button>`:''}</div>`;
+  const canc = adm && (e.dataFim||e.data)>=HOJE_ISO ? `<button class="btn ghost sm" style="margin-left:auto;color:var(--red)" onclick="cancelarEnc('${e.id}')">Cancelar este encontro</button>` : '';
+  return `<div class="row wrap" style="gap:8px;margin:-6px 0 14px">${ok?`<a class="btn pri sm" href="${esc(e.link)}" target="_blank" rel="noopener">🔗 Entrar na reunião</a><span class="tiny muted" style="word-break:break-all">${esc(e.link)}</span>`:'<span class="tiny muted">Sem link de reunião.</span>'}${adm?`<button class="btn ghost sm" onclick="editarLinkEnc('${e.id}')">${ok?'Trocar o link':'+ Link da reunião'}</button>`:''}${canc}</div>`;
+}
+/* cancelar uma data: sai da agenda, quem confirmou é avisado; se é de um padrão, a data entra em "Pular datas" para não voltar no próximo Aplicar */
+function cancelarEnc(id){
+  const e=S.encontros.find(x=>x.id===id); if(!e) return; const p=e.padrao&&padrao(e.padrao);
+  const vao=Object.values(e.rsvpP||{}).filter(v=>v&&v.r==='vou').length;
+  if(!confirm(`Cancelar "${e.titulo}" de ${dt(e.data)}?\n\nA data sai da agenda${vao?` e ${vao} pessoa${vao>1?'s':''} que confirmara${vao>1?'m':''} presença recebe${vao>1?'m':''} o aviso de cancelamento`:''}.${p&&p.freq!=='unica'?` A data entra em "Pular datas" do padrão "${p.nome}", para não voltar.`:''}`)) return;
+  const avisos=avisarCancelado(e);
+  if(p && p.freq!=='unica'){ p.pular=[...new Set([...(p.pular||[]), e.data])].sort(); }
+  S.encontros.splice(S.encontros.indexOf(e),1);
+  save(); fecharModal(); render();
+  if(avisos.length) return mostrarAvisosTroca(avisos);
+  toast(`<div>✓</div><div><b>${esc(e.titulo)}</b> de ${dt(e.data)} cancelado.</div>`,5000);
 }
 function editarLinkEnc(id){
   const e=S.encontros.find(x=>x.id===id), p=e.padrao&&padrao(e.padrao);

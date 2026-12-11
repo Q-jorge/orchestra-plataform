@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
-<meta name="app-versao" content="2026-12-11T18:43:01">
+<meta name="app-versao" content="%%VERSAO%%">
 <title>Orchestra</title>
 <meta name="description" content="Plataforma da rede Orchestra: agenda, oportunidades e projetos dos membros.">
 <meta property="og:type" content="website">
@@ -1551,7 +1551,20 @@ const linkOk = u => /^https:\/\/[^\s"'<>]+$/i.test(String(u||'').trim());
 function blocoLinkEnc(e){
   const adm=nivel()==='admin', ok=linkOk(e.link);
   if(!ok && !adm) return '';
-  return `<div class="row wrap" style="gap:8px;margin:-6px 0 14px">${ok?`<a class="btn pri sm" href="${esc(e.link)}" target="_blank" rel="noopener">🔗 Entrar na reunião</a><span class="tiny muted" style="word-break:break-all">${esc(e.link)}</span>`:'<span class="tiny muted">Sem link de reunião.</span>'}${adm?`<button class="btn ghost sm" onclick="editarLinkEnc('${e.id}')">${ok?'Trocar o link':'+ Link da reunião'}</button>`:''}</div>`;
+  const canc = adm && (e.dataFim||e.data)>=HOJE_ISO ? `<button class="btn ghost sm" style="margin-left:auto;color:var(--red)" onclick="cancelarEnc('${e.id}')">Cancelar este encontro</button>` : '';
+  return `<div class="row wrap" style="gap:8px;margin:-6px 0 14px">${ok?`<a class="btn pri sm" href="${esc(e.link)}" target="_blank" rel="noopener">🔗 Entrar na reunião</a><span class="tiny muted" style="word-break:break-all">${esc(e.link)}</span>`:'<span class="tiny muted">Sem link de reunião.</span>'}${adm?`<button class="btn ghost sm" onclick="editarLinkEnc('${e.id}')">${ok?'Trocar o link':'+ Link da reunião'}</button>`:''}${canc}</div>`;
+}
+/* cancelar uma data: sai da agenda, quem confirmou é avisado; se é de um padrão, a data entra em "Pular datas" para não voltar no próximo Aplicar */
+function cancelarEnc(id){
+  const e=S.encontros.find(x=>x.id===id); if(!e) return; const p=e.padrao&&padrao(e.padrao);
+  const vao=Object.values(e.rsvpP||{}).filter(v=>v&&v.r==='vou').length;
+  if(!confirm(`Cancelar "${e.titulo}" de ${dt(e.data)}?\n\nA data sai da agenda${vao?` e ${vao} pessoa${vao>1?'s':''} que confirmara${vao>1?'m':''} presença recebe${vao>1?'m':''} o aviso de cancelamento`:''}.${p&&p.freq!=='unica'?` A data entra em "Pular datas" do padrão "${p.nome}", para não voltar.`:''}`)) return;
+  const avisos=avisarCancelado(e);
+  if(p && p.freq!=='unica'){ p.pular=[...new Set([...(p.pular||[]), e.data])].sort(); }
+  S.encontros.splice(S.encontros.indexOf(e),1);
+  save(); fecharModal(); render();
+  if(avisos.length) return mostrarAvisosTroca(avisos);
+  toast(`<div>✓</div><div><b>${esc(e.titulo)}</b> de ${dt(e.data)} cancelado.</div>`,5000);
 }
 function editarLinkEnc(id){
   const e=S.encontros.find(x=>x.id===id), p=e.padrao&&padrao(e.padrao);
@@ -5110,13 +5123,15 @@ function aplicarPadrao(pid, soCriar){
     S.encontros.push(montarEnc(p,d,passados+i)); r.criados++;
   });
   // data pulada (feriado etc.) cancela mesmo com respostas, e quem tinha confirmado recebe o aviso; fora disso, encontro com respostas fica
-  if(!soCriar) fut.filter(e=>!usados.has(e)).forEach(e=>{ const pulada=(p.pular||[]).includes(e.data);
+  if(!soCriar) fut.filter(e=>!usados.has(e)).forEach(e=>{ const pulada=(p.pular||[]).includes(e.data) || foraDaJanela(p,e.data);
     if(!pulada && temRespostas(e)) { r.mantidos++; return; }
     if(pulada){ r.avisos.push(...avisarCancelado(e)); r.cancelados=(r.cancelados||0)+1; } else r.removidos++;
     S.encontros.splice(S.encontros.indexOf(e),1); });
   return r;
 }
-function resumoAplicar(r){ return [r.criados&&`${r.criados} criado${r.criados>1?'s':''}`, r.movidos&&`${r.movidos} com data ajustada`, r.removidos&&`${r.removidos} removido${r.removidos>1?'s':''}`, r.cancelados&&`${r.cancelados} cancelado${r.cancelados>1?'s':''} por data pulada`,
+// data fora do período do padrão (depois da data limite ou antes do início): o padrão encerrou ali, então o encontro é cancelado
+const foraDaJanela = (p, d) => p.freq!=='unica' && ((p.fim && d>p.fim) || (p.inicio && d<p.inicio));
+function resumoAplicar(r){ return [r.criados&&`${r.criados} criado${r.criados>1?'s':''}`, r.movidos&&`${r.movidos} com data ajustada`, r.removidos&&`${r.removidos} removido${r.removidos>1?'s':''}`, r.cancelados&&`${r.cancelados} cancelado${r.cancelados>1?'s':''} (data pulada ou fora do período)`,
   r.mantidos&&`${r.mantidos} fora do padrão mantido${r.mantidos>1?'s':''} (já tinha${r.mantidos>1?'m':''} respostas)`].filter(Boolean).join(' · ') || 'nada mudou: as datas já seguem o padrão'; }
 function aplicarUm(pid){ const r=aplicarPadrao(pid); save(); render(); gerenciarPadroes(); if(r.avisos.length) return mostrarAvisosTroca(r.avisos);
   toast(`<div>✓</div><div><b>${esc(padrao(pid).nome)}</b>: ${resumoAplicar(r)}.${r.comResp?`<br>${r.comResp} já tinha${r.comResp>1?'m':''} confirmações: avise a rede da nova data.`:''}</div>`,6000); }
@@ -5159,9 +5174,11 @@ function cardsPadroes(){
 function gerenciarPadroes(){
   normalizaPadroes();
   modal('Padrões e eventos regulares', `<div class="note small" style="margin-bottom:12px">Cada padrão descreve <b>quando</b> o encontro acontece (dia da semana, semana do mês, meses), <b>horário</b>, <b>local</b> e <b>pauta</b>. "Aplicar" gera as datas dos próximos 12 meses na Agenda Orchestra e ajusta as que já existem; encontros com confirmações ou registros nunca são apagados.</div>
-    ${padroesAtivos().map(p=>{ const n=S.encontros.filter(e=>e.padrao===p.id&&e.data>=HOJE_ISO).length, prev=datasDoPadrao(p).length;
+    ${padroesAtivos().map(p=>{ const fut=S.encontros.filter(e=>e.padrao===p.id&&e.data>=HOJE_ISO), n=fut.length, ds=datasDoPadrao(p), prev=ds.length;
+      const extras=fut.filter(e=>!ds.includes(e.data)), presos=extras.filter(e=>temRespostas(e)&&!(p.pular||[]).includes(e.data)&&!foraDaJanela(p,e.data));
+      const falta=ds.some(d=>!fut.some(e=>e.data===d)) || extras.length>presos.length;
       return `<div class="padrow"><span class="datebox ${clsPadrao(p)}" style="width:10px;height:34px;padding:0;border-radius:4px"></span><div class="grow"><div><b>${esc(p.nome)}</b> <span class="tag ${clsPadrao(p)}" style="color:#fff">${p.freq==='unica'?'único':p.tipo==='rg'?'regular':TIPO_ENC[p.tipo].curto}</span></div><div class="small">${descPadrao(p)}</div>
-        <div class="tiny muted">${n} na agenda${p.freq==='unica'?'':` · ${prev} pelo padrão nos próximos 12 meses`}${n!==prev?' <b style="color:var(--amber)">— falta aplicar</b>':''}</div></div>
+        <div class="tiny muted">${n} na agenda${p.freq==='unica'?'':` · ${prev} pelo padrão nos próximos 12 meses`}${falta?' <b style="color:var(--amber)">— falta aplicar</b>':''}${presos.length?` <span title="Datas fora do padrão que já têm confirmações: o Aplicar não as apaga. Para tirar, abra o encontro e use Cancelar este encontro.">· ${presos.length} fora do padrão com confirmações (${presos.map(e=>dtc(e.data)).join(', ')})</span>`:''}</div></div>
         <button class="btn sm" onclick="editarPadrao('${p.id}')">Editar</button><button class="btn sm pri" onclick="aplicarUm('${p.id}')">Aplicar</button></div>`; }).join('')}`,
     `<button class="btn" onclick="fecharModal()">Fechar</button><button class="btn" onclick="editarPadrao(null,'unica')">${ICON.plus} Evento único</button><button class="btn pri" onclick="editarPadrao()">${ICON.plus} Evento regular</button>`,'wide');
 }

@@ -104,13 +104,15 @@ function aplicarPadrao(pid, soCriar){
     S.encontros.push(montarEnc(p,d,passados+i)); r.criados++;
   });
   // data pulada (feriado etc.) cancela mesmo com respostas, e quem tinha confirmado recebe o aviso; fora disso, encontro com respostas fica
-  if(!soCriar) fut.filter(e=>!usados.has(e)).forEach(e=>{ const pulada=(p.pular||[]).includes(e.data);
+  if(!soCriar) fut.filter(e=>!usados.has(e)).forEach(e=>{ const pulada=(p.pular||[]).includes(e.data) || foraDaJanela(p,e.data);
     if(!pulada && temRespostas(e)) { r.mantidos++; return; }
     if(pulada){ r.avisos.push(...avisarCancelado(e)); r.cancelados=(r.cancelados||0)+1; } else r.removidos++;
     S.encontros.splice(S.encontros.indexOf(e),1); });
   return r;
 }
-function resumoAplicar(r){ return [r.criados&&`${r.criados} criado${r.criados>1?'s':''}`, r.movidos&&`${r.movidos} com data ajustada`, r.removidos&&`${r.removidos} removido${r.removidos>1?'s':''}`, r.cancelados&&`${r.cancelados} cancelado${r.cancelados>1?'s':''} por data pulada`,
+// data fora do período do padrão (depois da data limite ou antes do início): o padrão encerrou ali, então o encontro é cancelado
+const foraDaJanela = (p, d) => p.freq!=='unica' && ((p.fim && d>p.fim) || (p.inicio && d<p.inicio));
+function resumoAplicar(r){ return [r.criados&&`${r.criados} criado${r.criados>1?'s':''}`, r.movidos&&`${r.movidos} com data ajustada`, r.removidos&&`${r.removidos} removido${r.removidos>1?'s':''}`, r.cancelados&&`${r.cancelados} cancelado${r.cancelados>1?'s':''} (data pulada ou fora do período)`,
   r.mantidos&&`${r.mantidos} fora do padrão mantido${r.mantidos>1?'s':''} (já tinha${r.mantidos>1?'m':''} respostas)`].filter(Boolean).join(' · ') || 'nada mudou: as datas já seguem o padrão'; }
 function aplicarUm(pid){ const r=aplicarPadrao(pid); save(); render(); gerenciarPadroes(); if(r.avisos.length) return mostrarAvisosTroca(r.avisos);
   toast(`<div>✓</div><div><b>${esc(padrao(pid).nome)}</b>: ${resumoAplicar(r)}.${r.comResp?`<br>${r.comResp} já tinha${r.comResp>1?'m':''} confirmações: avise a rede da nova data.`:''}</div>`,6000); }
@@ -153,9 +155,11 @@ function cardsPadroes(){
 function gerenciarPadroes(){
   normalizaPadroes();
   modal('Padrões e eventos regulares', `<div class="note small" style="margin-bottom:12px">Cada padrão descreve <b>quando</b> o encontro acontece (dia da semana, semana do mês, meses), <b>horário</b>, <b>local</b> e <b>pauta</b>. "Aplicar" gera as datas dos próximos 12 meses na Agenda Orchestra e ajusta as que já existem; encontros com confirmações ou registros nunca são apagados.</div>
-    ${padroesAtivos().map(p=>{ const n=S.encontros.filter(e=>e.padrao===p.id&&e.data>=HOJE_ISO).length, prev=datasDoPadrao(p).length;
+    ${padroesAtivos().map(p=>{ const fut=S.encontros.filter(e=>e.padrao===p.id&&e.data>=HOJE_ISO), n=fut.length, ds=datasDoPadrao(p), prev=ds.length;
+      const extras=fut.filter(e=>!ds.includes(e.data)), presos=extras.filter(e=>temRespostas(e)&&!(p.pular||[]).includes(e.data)&&!foraDaJanela(p,e.data));
+      const falta=ds.some(d=>!fut.some(e=>e.data===d)) || extras.length>presos.length;
       return `<div class="padrow"><span class="datebox ${clsPadrao(p)}" style="width:10px;height:34px;padding:0;border-radius:4px"></span><div class="grow"><div><b>${esc(p.nome)}</b> <span class="tag ${clsPadrao(p)}" style="color:#fff">${p.freq==='unica'?'único':p.tipo==='rg'?'regular':TIPO_ENC[p.tipo].curto}</span></div><div class="small">${descPadrao(p)}</div>
-        <div class="tiny muted">${n} na agenda${p.freq==='unica'?'':` · ${prev} pelo padrão nos próximos 12 meses`}${n!==prev?' <b style="color:var(--amber)">— falta aplicar</b>':''}</div></div>
+        <div class="tiny muted">${n} na agenda${p.freq==='unica'?'':` · ${prev} pelo padrão nos próximos 12 meses`}${falta?' <b style="color:var(--amber)">— falta aplicar</b>':''}${presos.length?` <span title="Datas fora do padrão que já têm confirmações: o Aplicar não as apaga. Para tirar, abra o encontro e use Cancelar este encontro.">· ${presos.length} fora do padrão com confirmações (${presos.map(e=>dtc(e.data)).join(', ')})</span>`:''}</div></div>
         <button class="btn sm" onclick="editarPadrao('${p.id}')">Editar</button><button class="btn sm pri" onclick="aplicarUm('${p.id}')">Aplicar</button></div>`; }).join('')}`,
     `<button class="btn" onclick="fecharModal()">Fechar</button><button class="btn" onclick="editarPadrao(null,'unica')">${ICON.plus} Evento único</button><button class="btn pri" onclick="editarPadrao()">${ICON.plus} Evento regular</button>`,'wide');
 }
